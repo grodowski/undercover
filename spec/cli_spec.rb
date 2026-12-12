@@ -21,7 +21,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         ),
         mock_simplecov_result_adapter
@@ -37,6 +37,12 @@ describe Undercover::CLI do
     expect(Undercover::Changeset)
       .to receive(:new).with('spec/fixtures/test.git', 'master', commits_only: true).and_call_original
     subject.run(%w[-gspec/fixtures/test.git --compare master --commits-only])
+  end
+
+  it 'prints git errors and exits 1' do
+    expect do
+      expect(subject.run(%w[-lspec/fixtures/sample.lcov -gspec/fixtures/test.git --compare no-such-ref])).to eq(1)
+    end.to output(/ERROR: compare ref `no-such-ref` was not found in the local repository/).to_stdout
   end
 
   it 'errors on --commits-only without --compare' do
@@ -58,7 +64,7 @@ describe Undercover::CLI do
       .with(
         undercover_options(
           lcov: match('spec/fixtures/sample.lcov'),
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         )
       )
@@ -76,7 +82,7 @@ describe Undercover::CLI do
       .with(
         undercover_options(
           lcov: match('made_up.lcov'),
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         )
       )
@@ -113,7 +119,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: 'HEAD~1'
         ),
         mock_simplecov_result_adapter
@@ -132,7 +138,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil,
           glob_allow_filters: ['*.rb', '*.rake'],
           glob_reject_filters: ['Rakefile']
@@ -372,7 +378,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil,
           max_warnings_limit: 5
         ),
@@ -392,7 +398,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil,
           max_warnings_limit: 10
         ),
@@ -515,7 +521,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: 'spec/fixtures/sample.lcov',
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         ),
         mock_lcov_parser

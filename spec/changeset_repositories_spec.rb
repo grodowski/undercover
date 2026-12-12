@@ -1,0 +1,331 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'tmpdir'
+
+# Builds throwaway repositories with the system git, for layouts the fixture repositories
+# cannot hold: worktrees, sparse and shallow checkouts, reftable and local config.
+describe Undercover::Changeset do
+  around do |example|
+    Dir.mktmpdir do |dir|
+      @tmp = File.realpath(dir)
+      example.run
+    end
+  end
+
+  let(:repo) { File.join(@tmp, 'repo') }
+
+  # isolated from the developer's git config, which may sign commits or run hooks
+  def git(dir, *args)
+    system('git', '-C', dir, '-c', 'user.name=spec', '-c', 'user.email=spec@example.com',
+           '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'init.defaultBranch=main',
+           '-c', 'protocol.file.allow=always', *args,
+           exception: true, out: File::NULL, err: File::NULL)
+  end
+
+  def write(path, content)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, content)
+  end
+
+  def changed_lines(changeset)
+    lines = Hash.new { |h, k| h[k] = [] }
+    changeset.each_changed_line { |path, line_no| lines[path] << line_no }
+    lines
+  end
+
+  # main holds apps/dash/main.rb, apps/admin/admin.rb and README.md
+  def init_repo(dir = repo, *init_args)
+    FileUtils.mkdir_p(dir)
+    git(dir, 'init', '-q', *init_args)
+    write(File.join(dir, 'apps/dash/main.rb'), "def main\n  1\nend\n")
+    write(File.join(dir, 'apps/admin/admin.rb'), "def admin\nend\n")
+    write(File.join(dir, 'README.md'), "readme\n")
+    git(dir, 'add', '.')
+    git(dir, 'commit', '-qm', 'init')
+  end
+
+  def git_supports?(*args)
+    system('git', *args, out: File::NULL, err: File::NULL)
+  end
+
+  describe 'finding the repository' do
+    before do
+      init_repo
+      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n")
+    end
+
+    it 'discovers it from a subdirectory without a git dir' do
+      changeset = Dir.chdir(File.join(repo, 'apps/dash')) { described_class.new(nil).tap(&:file_paths) }
+
+      expect(changeset.repo_workdir).to eq(repo)
+      expect(changed_lines(changeset)).to eq('apps/dash/main.rb' => [3])
+    end
+
+    it 'follows GIT_DIR and a core.worktree set apart from the checkout' do
+      gitdir = File.join(@tmp, 'elsewhere.git')
+      FileUtils.mv(File.join(repo, '.git'), gitdir)
+      git(@tmp, '--git-dir', gitdir, 'config', 'core.worktree', repo)
+
+      original = ENV.fetch('GIT_DIR', nil)
+      ENV['GIT_DIR'] = gitdir
+      changeset = Dir.chdir(@tmp) { described_class.new(nil).tap(&:file_paths) }
+
+      expect(changeset.repo_workdir).to eq(repo)
+      expect(changed_lines(changeset)).to eq('apps/dash/main.rb' => [3])
+    ensure
+      ENV['GIT_DIR'] = original
+    end
+
+    it 'opens a linked worktree from its .git file' do
+      worktree = File.join(@tmp, 'wt')
+      git(repo, 'worktree', 'add', '-q', worktree)
+      write(File.join(worktree, 'README.md'), "readme\nmore\n")
+
+      changeset = described_class.new(File.join(worktree, '.git'))
+
+      expect(File.file?(File.join(worktree, '.git'))).to be(true)
+      expect(changeset.repo_workdir).to eq(worktree)
+      expect(changed_lines(changeset)).to eq('README.md' => [2])
+      expect(changeset.head_path?('apps/admin/admin.rb')).to be(true)
+    end
+
+    it 'discovers a linked worktree from inside it' do
+      worktree = File.join(@tmp, 'wt')
+      git(repo, 'worktree', 'add', '-q', worktree)
+      write(File.join(worktree, 'apps/admin/admin.rb'), "def admin\n  :x\nend\n")
+
+      changeset = Dir.chdir(File.join(worktree, 'apps')) { described_class.new(nil).tap(&:file_paths) }
+
+      expect(changeset.repo_workdir).to eq(worktree)
+      expect(changed_lines(changeset)).to eq('apps/admin/admin.rb' => [2])
+    end
+
+    it 'raises a GitError outside a repository' do
+      changeset = described_class.new(File.join(@tmp, 'nope', '.git'))
+      expect { changeset.repo_workdir }.to raise_error(described_class::GitError, /rev-parse --show-toplevel/)
+    end
+
+    it 'raises a GitError when git is not on PATH' do
+      allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT)
+      changeset = described_class.new(File.join(repo, '.git'))
+
+      expect { changeset.file_paths }.to raise_error(described_class::GitError, /`git` executable on PATH/)
+    end
+  end
+
+  it 'reads a reftable repository' do
+    skip 'git without reftable support' unless git_supports?('init', '-q', '--ref-format=reftable',
+                                                             File.join(@tmp, 'probe'))
+
+    init_repo(repo, '--ref-format=reftable')
+    git(repo, 'checkout', '-qb', 'feature')
+    write(File.join(repo, 'README.md'), "readme\nfeature\n")
+    git(repo, 'commit', '-qam', 'feature')
+    write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n")
+
+    changeset = described_class.new(File.join(repo, '.git'), 'main')
+
+    expect(changed_lines(changeset)).to eq('README.md' => [2], 'apps/dash/main.rb' => [3])
+    expect(changeset.head_path?('apps/admin/admin.rb')).to be(true)
+  end
+
+  describe 'in a cone-mode sparse checkout' do
+    before do
+      init_repo
+      git(repo, 'checkout', '-qb', 'feature')
+      write(File.join(repo, 'apps/admin/admin.rb'), "def admin\n  :changed\nend\n")
+      git(repo, 'commit', '-qam', 'admin change')
+      git(repo, 'sparse-checkout', 'set', '--cone', 'apps/dash')
+      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n")
+    end
+
+    it 'leaves out the files it skips, against the working tree' do
+      expect(File.exist?(File.join(repo, 'apps/admin'))).to be(false)
+      changeset = described_class.new(File.join(repo, '.git'), 'main')
+
+      expect(changed_lines(changeset)).to eq('apps/admin/admin.rb' => [2], 'apps/dash/main.rb' => [3])
+      expect(changeset.head_path?('apps/admin')).to be(true)
+    end
+
+    it 'reports only committed changes with commits_only' do
+      changeset = described_class.new(File.join(repo, '.git'), 'main', commits_only: true)
+
+      expect(changed_lines(changeset)).to eq('apps/admin/admin.rb' => [2])
+    end
+  end
+
+  describe 'in a shallow clone without a merge base' do
+    let(:clone) { File.join(@tmp, 'clone') }
+
+    before do
+      init_repo
+      git(repo, 'checkout', '-qb', 'feature')
+      write(File.join(repo, 'README.md'), "readme\nfeature\n")
+      git(repo, 'commit', '-qam', 'feature')
+      git(repo, 'checkout', '-q', 'main')
+      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  :main\nend\n")
+      git(repo, 'commit', '-qam', 'main moved on')
+
+      git(@tmp, 'clone', '-q', '--depth', '1', '--branch', 'feature', "file://#{repo}", clone)
+      git(clone, 'fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main')
+    end
+
+    it 'diffs against the compare ref itself' do
+      changeset = described_class.new(File.join(clone, '.git'), 'origin/main', commits_only: true)
+
+      expect(changeset.file_paths).to eq(['README.md', 'apps/dash/main.rb'])
+      expect(changed_lines(changeset)).to eq('README.md' => [2])
+    end
+
+    it 'raises a GitError when the compare ref is missing' do
+      changeset = described_class.new(File.join(clone, '.git'), 'origin/missing')
+
+      expect { changeset.file_paths }.to raise_error(described_class::GitError, /`origin\/missing` was not found/)
+    end
+  end
+
+  it 'refuses a compare ref that looks like an option' do
+    expect { described_class.new(nil, '--output=/tmp/x') }.to raise_error(ArgumentError, /invalid compare ref/)
+  end
+
+  describe 'isolated from git configuration' do
+    before do
+      init_repo
+      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n")
+    end
+
+    it 'parses the same diff whatever the config and environment ask for' do
+      global = File.join(@tmp, 'gitconfig')
+      File.write(global, "[diff]\n\tnoprefix = true\n\tcontext = 9\n[color]\n\tui = always\n")
+      git(repo, 'config', 'diff.external', 'false')
+      git(repo, 'config', 'diff.mnemonicPrefix', 'true')
+      git(repo, 'config', 'diff.relative', 'true')
+      git(repo, 'config', 'diff.interHunkContext', '20')
+      git(repo, 'config', 'color.diff', 'always')
+      git(repo, 'config', 'diff.upcase.textconv', 'tr a-z A-Z')
+      write(File.join(repo, '.git/info/attributes'), "*.rb diff=upcase\n")
+      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n# tail\n")
+
+      changeset = described_class.new(File.join(repo, '.git'))
+
+      with_env('GIT_CONFIG_GLOBAL' => global, 'GIT_DIFF_OPTS' => '--unified=5', 'GIT_EXTERNAL_DIFF' => 'false') do
+        Dir.chdir(File.join(repo, 'apps')) do
+          expect(changed_lines(changeset)).to eq('apps/dash/main.rb' => [3, 5])
+        end
+      end
+    end
+
+    it 'carries safe.directory and line ending settings over from user config' do
+      global = File.join(@tmp, 'gitconfig')
+      File.write(global, "[safe]\n\tdirectory = /srv/app\n[core]\n\tautocrlf = input\n[diff]\n\tnoprefix = true\n")
+      git(repo, 'config', 'core.autocrlf', 'false')
+      changeset = described_class.new(File.join(repo, '.git'))
+
+      with_env('GIT_CONFIG_GLOBAL' => global, 'GIT_CONFIG_NOSYSTEM' => '1') do
+        expect(changeset.send(:forwarded_config_args))
+          .to eq(['-c', 'safe.directory=/srv/app', '-c', 'core.autocrlf=input'])
+        expect(changeset.file_paths).to eq(['apps/dash/main.rb'])
+      end
+    end
+  end
+
+  describe 'parsing the diff' do
+    before { init_repo }
+
+    it 'handles binary files, deletions, quoted names and lines that look like headers' do
+      write(File.join(repo, 'blob.bin'), "\x00\x01".b)
+      write(File.join(repo, 'two words.rb'), "a\n")
+      write(File.join(repo, 'zółw.rb'), "a\n")
+      write(File.join(repo, "say \"hi\"\t.rb"), "a\n")
+      write(File.join(repo, 'headers.rb'), "-- a/x\nkeep\n")
+      git(repo, 'add', '.')
+      git(repo, 'commit', '-qm', 'more')
+
+      write(File.join(repo, 'blob.bin'), "\x00\x02".b)
+      FileUtils.rm(File.join(repo, 'README.md'))
+      write(File.join(repo, 'two words.rb'), "a\nb\n")
+      write(File.join(repo, 'zółw.rb'), "b\n")
+      write(File.join(repo, "say \"hi\"\t.rb"), "a\nb\n")
+      write(File.join(repo, 'headers.rb'), "keep\ndiff --git a/y b/y\n@@ -1 +1 @@\n")
+
+      changeset = described_class.new(File.join(repo, '.git'))
+
+      expect(changeset.file_paths).to eq(
+        ['README.md', 'blob.bin', 'headers.rb', "say \"hi\"\t.rb", 'two words.rb', 'zółw.rb']
+      )
+      expect(changed_lines(changeset)).to eq(
+        'headers.rb' => [2, 3], "say \"hi\"\t.rb" => [2], 'two words.rb' => [2], 'zółw.rb' => [1]
+      )
+      expect(changeset.file_paths.map(&:encoding).uniq).to eq([Encoding::UTF_8])
+    end
+
+    it 'counts lines through context, blank lines and missing newline markers' do
+      diff = <<~'DIFF'.b
+        diff --git "a/z\303\263\\w.rb" "b/z\303\263\\w.rb"
+        --- "a/z\303\263\\w.rb"
+        +++ "b/z\303\263\\w.rb"
+        @@ -1,3 +1,4 @@
+         context
+        +added
+
+        -last
+        \ No newline at end of file
+        +last
+        diff --git a/next.rb b/next.rb
+        @@ -0,0 +1 @@
+        +new
+      DIFF
+      changeset = described_class.new(File.join(repo, '.git'))
+
+      expect(changeset.send(:parse_diff, diff)).to eq("z\u00f3\\w.rb" => [2, 4], 'next.rb' => [1])
+    end
+
+    it 'leaves the index alone and skips files whose stat changed but whose content did not' do
+      index = File.join(repo, '.git/index')
+      FileUtils.touch(File.join(repo, 'README.md'), mtime: Time.now + 60)
+      before = File.binread(index)
+
+      expect(described_class.new(File.join(repo, '.git')).file_paths).to eq([])
+      expect(File.binread(index)).to eq(before)
+    end
+  end
+
+  describe 'last_modified' do
+    before do
+      init_repo
+      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n")
+      write(File.join(repo, 'apps/admin/admin.rb'), "def admin\n  :x\nend\n")
+    end
+
+    it 'ignores changes outside the coverage root' do
+      FileUtils.touch(File.join(repo, 'apps/dash/main.rb'), mtime: Time.at(1_000))
+      FileUtils.touch(File.join(repo, 'apps/admin/admin.rb'), mtime: Time.at(2_000))
+      changeset = described_class.new(File.join(repo, '.git'))
+      expect(changeset.last_modified).to eq(Time.at(2_000))
+
+      changeset.filter_with(Undercover::FilterSet.new(['*.rb'], [], [], coverage_root: 'apps/dash'))
+      expect(changeset.last_modified).to eq(Time.at(1_000))
+
+      changeset.filter_with(Undercover::FilterSet.new(['*.rb'], [], [], coverage_root: 'apps/none'))
+      expect(changeset.last_modified).to eq(described_class::T_ZERO)
+    end
+
+    it 'counts a deleted file as never modified' do
+      FileUtils.rm(File.join(repo, 'apps/dash/main.rb'))
+      FileUtils.touch(File.join(repo, 'apps/admin/admin.rb'), mtime: Time.at(2_000))
+      changeset = described_class.new(File.join(repo, '.git'))
+
+      expect(changeset.file_paths).to include('apps/dash/main.rb')
+      expect(changeset.last_modified).to eq(Time.at(2_000))
+    end
+  end
+
+  def with_env(vars)
+    original = vars.keys.to_h { |k| [k, ENV.fetch(k, nil)] }
+    vars.each { |k, v| ENV[k] = v }
+    yield
+  ensure
+    original.each { |k, v| ENV[k] = v }
+  end
+end

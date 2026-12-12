@@ -35,6 +35,8 @@ Or install it yourself as:
 
     $ gem install undercover
 
+`undercover` reads diffs with the `git` executable, which must be on your `PATH`.
+
 ## Setting up coverage reporting
 
 > [!NOTE]
@@ -147,12 +149,15 @@ monorepo/
     admin/
 ```
 
-Run it from the directory SimpleCov covered and point `--git-dir` at the repository:
+Run it from the directory SimpleCov covered. Git finds the repository from there, as it does in
+linked worktrees and when `GIT_DIR` / `GIT_WORK_TREE` are set:
 
 ```sh
 cd apps/dash
-undercover --git-dir ../../.git --compare origin/main
+undercover --compare origin/main
 ```
+
+Pass `--git-dir ../../.git` to point at the repository explicitly.
 
 Undercover works out that coverage was recorded under `apps/dash` by matching the paths in the
 report against the files in the repository, so there is nothing to configure. In particular:
@@ -210,7 +215,7 @@ Options can be passed when running the command from the command line:
 Usage: undercover [options]
     -s, --simplecov path             SimpleCov JSON report file
     -l, --lcov path                  LCOV report file path (to be deprecated)
-    -g, --git-dir dir                Override `.git` with a custom directory
+    -g, --git-dir dir                Path to the git dir (or a worktree's `.git` file), found from the working directory by default
     -c, --compare ref                Generate coverage warnings for all changes after `ref`
         --commits-only               Only check committed changes after `--compare ref`, ignoring the index and working tree
     -w, --max-warnings limit         Maximum number of warnings to generate before stopping analysis. Useful as a performance improvement for large diffs.

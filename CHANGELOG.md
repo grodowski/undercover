@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Read diffs with the system `git` executable instead of `rugged`/libgit2, dropping the native extension. `git` must be on `PATH`. Repositories using reftable refs, `extensions.worktreeconfig`, sparse indexes and linked worktrees now work, and diffs are unaffected by user and system git config ([#285](https://github.com/grodowski/undercover/issues/285))
+- Without `--git-dir`, find the repository from the working directory, so undercover runs from a monorepo subdirectory or a linked worktree without one, honouring `GIT_DIR`, `GIT_WORK_TREE` and `core.worktree` ([#285](https://github.com/grodowski/undercover/issues/285))
+
+### Fixed
+- `--compare` on a shallow clone with no common merge base diffs against the compare ref, and a compare ref missing locally fails with a clear error ([#285](https://github.com/grodowski/undercover/issues/285))
+- Edits outside the covered directory of a monorepo no longer raise a stale coverage warning ([#285](https://github.com/grodowski/undercover/issues/285))
 
 ## [0.9.0] - 2026-10-26
 ### Added
