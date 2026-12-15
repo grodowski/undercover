@@ -80,9 +80,7 @@ module Undercover
     # Changes outside the coverage root belong to another project in the same
     # repository, so editing them does not make this project's coverage stale.
     def last_modified
-      mod = file_paths.filter_map do |f|
-        next unless filter_set.nil? || CoverageRoot.under?(f, filter_set.coverage_root)
-
+      mod = file_paths.map do |f|
         path = File.join(repo_workdir, f)
         File.exist?(path) ? File.mtime(path) : T_ZERO
       end.max
@@ -108,6 +106,7 @@ module Undercover
     end
 
     def filter_with(filter_set)
+      @full_diff = nil
       @filter_set = filter_set
     end
 
@@ -139,8 +138,13 @@ module Undercover
       @full_diff ||= begin
         command = commits_only ? ['diff-tree', '-r', base_commit, 'HEAD'] : ['diff-index', base_commit || 'HEAD']
         command.insert(1, '-p', *DIFF_FLAGS)
-        parse_diff(git!('-c', 'core.quotePath=false', *command, '--', env: GIT_ENV, forward_config: true))
+        parse_diff(git!('-c', 'core.quotePath=false', *command, '--', *pathspec, env: GIT_ENV, forward_config: true))
       end
+    end
+
+    def pathspec
+      root = filter_set&.coverage_root
+      root.nil? || root.empty? ? [] : [":(literal,top)#{root}"]
     end
 
     # The merge base of compare_base and HEAD. Shallow or grafted clones may hold no

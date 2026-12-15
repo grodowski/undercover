@@ -323,6 +323,27 @@ describe Undercover::Changeset do
       expect(changeset.file_paths).to include('apps/dash/main.rb')
       expect(changeset.last_modified).to eq(Time.at(2_000))
     end
+
+    it 'scopes diffs to the coverage root from a subdirectory and reports no_changes when empty' do
+      report_path = File.join(@tmp, 'coverage.json')
+      File.write(report_path, '{}')
+      dash_filter = Undercover::FilterSet.new(['*.rb'], [], [], coverage_root: 'apps/dash')
+      none_filter = Undercover::FilterSet.new(['*.rb'], [], [], coverage_root: 'apps/none')
+
+      Dir.chdir(File.join(repo, 'apps/dash')) do
+        changeset = described_class.new(nil, nil, dash_filter)
+        expect(changeset.file_paths).to eq(['apps/dash/main.rb'])
+
+        changeset.filter_with(none_filter)
+        expect(changeset.file_paths).to eq([])
+        expect(changeset.validate(report_path)).to eq(:no_changes)
+      end
+
+      git(repo, 'checkout', '-qb', 'feature')
+      git(repo, 'commit', '-qam', 'both apps')
+      committed = described_class.new(File.join(repo, '.git'), 'main', dash_filter, commits_only: true)
+      expect(committed.file_paths).to eq(['apps/dash/main.rb'])
+    end
   end
 
   def with_env(vars)
