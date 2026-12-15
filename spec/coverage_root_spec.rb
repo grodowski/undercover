@@ -8,12 +8,26 @@ describe Undercover::CoverageRoot do
   let(:keys) { %w[main.rb lib/foo_lib.rb] }
 
   describe '.derive' do
-    it 'returns NONE when coverage was recorded at the repository root' do
-      expect(described_class.derive(git_root, git_root, %w[README.md])).to eq('')
+    it 'returns NONE without probing when coverage was recorded at the repository root' do
+      probed = []
+      exists = lambda do |path|
+        probed << path
+        true
+      end
+
+      expect(described_class.derive(git_root, git_root, %w[README.md], exists: exists)).to eq('')
+      expect(probed).to be_empty
     end
 
-    it 'derives the coverage root from SimpleCov.root' do
-      expect(described_class.derive(git_root, "#{git_root}/app", keys)).to eq('app')
+    it 'derives the coverage root directly when SimpleCov.root is under git_root' do
+      probed = []
+      exists = lambda do |path|
+        probed << path
+        File.exist?(File.join(git_root, path))
+      end
+
+      expect(described_class.derive(git_root, "#{git_root}/app", keys, exists: exists)).to eq('app')
+      expect(probed).to eq(%w[app app/main.rb])
     end
 
     it 'checks paths with a custom exists predicate instead of the disk' do

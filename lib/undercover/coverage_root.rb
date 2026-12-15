@@ -27,10 +27,11 @@ module Undercover
     #   NONE when coverage was recorded at the repository root or cannot be placed
     def self.derive(git_root, simplecov_root, coverage_keys = nil, exists: nil)
       return NONE if git_root.nil? || simplecov_root.nil? || simplecov_root.empty?
+      return NONE if simplecov_root.chomp('/') == git_root.chomp('/')
 
       exists ||= ->(path) { File.exist?(File.join(git_root, path)) }
-      candidates(simplecov_root, exists).find do |prefix|
-        holds_covered_files?(prefix, coverage_keys, exists)
+      candidates(git_root, simplecov_root).find do |prefix|
+        exists.call(prefix) && holds_covered_files?(prefix, coverage_keys, exists)
       end || NONE
     end
 
@@ -48,17 +49,23 @@ module Undercover
       filepath.start_with?("#{root}/")
     end
 
-    # Tails of SimpleCov.root that exist in the repository, longest first. "/build/x/app"
-    # offers "app", then "x/app", then "build/x/app"; the longest that exists wins, so a
-    # nested app beats a directory that happens to share its leaf name.
-    def self.candidates(simplecov_root, exists)
+    # Candidate prefixes to probe, starting with the direct path when SimpleCov.root sits
+    # under git_root (avoiding probes of parent segments), then tails of SimpleCov.root
+    # longest first so a nested app beats a sibling that shares its leaf name.
+    def self.candidates(git_root, simplecov_root)
       parts = Pathname.new(simplecov_root).each_filename.to_a
-      (1..parts.length)
-        .map { |depth| parts.last(depth).join('/') }
-        .select { |prefix| exists.call(prefix) }
-        .sort_by { |prefix| -prefix.length }
+      tails = parts.length.downto(1).lazy.map { |depth| parts.last(depth).join('/') }
+      direct = direct_subdir(git_root, simplecov_root)
+      direct ? [direct].lazy.chain(tails) : tails
     end
     private_class_method :candidates
+
+    def self.direct_subdir(git_root, simplecov_root)
+      prefix = "#{git_root.chomp('/')}/"
+      cov = simplecov_root.chomp('/')
+      cov.delete_prefix(prefix) if cov.start_with?(prefix)
+    end
+    private_class_method :direct_subdir
 
     # Guards against a coincidence: the repository may contain a directory named like
     # SimpleCov.root's leaf without being the place the coverage came from.
