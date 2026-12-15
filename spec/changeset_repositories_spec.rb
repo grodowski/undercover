@@ -216,15 +216,19 @@ describe Undercover::Changeset do
       end
     end
 
-    it 'carries safe.directory and line ending settings over from user config' do
+    it 'carries safe.directory, line ending and index.sparse settings over from user config' do
       global = File.join(@tmp, 'gitconfig')
-      File.write(global, "[safe]\n\tdirectory = /srv/app\n[core]\n\tautocrlf = input\n[diff]\n\tnoprefix = true\n")
+      File.write(
+        global,
+        "[safe]\n\tdirectory = /srv/app\n[core]\n\tautocrlf = input\n\tfsmonitor = true\n" \
+        "[index]\n\tsparse = true\n[diff]\n\tnoprefix = true\n"
+      )
       git(repo, 'config', 'core.autocrlf', 'false')
       changeset = described_class.new(File.join(repo, '.git'))
 
       with_env('GIT_CONFIG_GLOBAL' => global, 'GIT_CONFIG_NOSYSTEM' => '1') do
         expect(changeset.send(:forwarded_config_args))
-          .to eq(['-c', 'safe.directory=/srv/app', '-c', 'core.autocrlf=input'])
+          .to eq(['-c', 'safe.directory=/srv/app', '-c', 'core.autocrlf=input', '-c', 'index.sparse=true'])
         expect(changeset.file_paths).to eq(['apps/dash/main.rb'])
       end
     end

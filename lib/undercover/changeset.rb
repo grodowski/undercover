@@ -36,9 +36,11 @@ module Undercover
     ].freeze
 
     # Settings GIT_ENV would drop although they decide whether git may open the
-    # repository at all (safe.directory) or how the working tree compares to the index
-    # (line endings). Carried over from user and system config onto the command line.
-    FORWARDED_CONFIG = '^(safe\.directory|core\.autocrlf|core\.eol)$' # POSIX regex for git config
+    # repository at all (safe.directory), how the working tree compares to the index
+    # (line endings), or whether a sparse index stays sparse instead of expanding across
+    # the whole repository (index.sparse). Carried over from user and system config onto
+    # the command line.
+    FORWARDED_CONFIG = '^(safe\.directory|core\.autocrlf|core\.eol|index\.sparse)$'
     FORWARDED_SCOPES = %w[system global command].freeze
 
     HUNK_HEADER = /\A@@ -\d+(?:,(?<old_count>\d+))? \+(?<new_start>\d+)(?:,(?<new_count>\d+))? @@/
