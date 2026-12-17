@@ -11,38 +11,6 @@ module Undercover
     # Raised when git is missing, the repository cannot be opened or a ref is unknown
     class GitError < StandardError; end
 
-    # Diff output is parsed, so keep user and system config and Git's environment from
-    # changing its format. Repository-local config still applies: the flags below
-    # override the settings in it that would.
-    GIT_ENV = {
-      'GIT_CONFIG_GLOBAL' => File::NULL,
-      'GIT_CONFIG_NOSYSTEM' => '1',
-      'GIT_DIFF_OPTS' => nil,
-      'GIT_EXTERNAL_DIFF' => nil
-    }.freeze
-
-    # Plumbing rather than `git diff`, which rewrites the index to refresh its stat data.
-    # Plumbing reads only, and skips files whose stat changed but whose content did not.
-    DIFF_FLAGS = %w[
-      -U0
-      --no-renames
-      --no-ext-diff
-      --no-textconv
-      --no-color
-      --no-relative
-      --inter-hunk-context=0
-      --src-prefix=a/
-      --dst-prefix=b/
-    ].freeze
-
-    # Settings GIT_ENV would drop although they decide whether git may open the
-    # repository at all (safe.directory), how the working tree compares to the index
-    # (line endings), or whether a sparse index stays sparse instead of expanding across
-    # the whole repository (index.sparse). Carried over from user and system config onto
-    # the command line.
-    FORWARDED_CONFIG = '^(safe\.directory|core\.autocrlf|core\.eol|index\.sparse)$'
-    FORWARDED_SCOPES = %w[system global command].freeze
-
     HUNK_HEADER = /\A@@ -\d+(?:,(?<old_count>\d+))? \+(?<new_start>\d+)(?:,(?<new_count>\d+))? @@/
     DIFF_HEADER = 'diff --git '
     ESCAPES = {'a' => "\a", 'b' => "\b", 't' => "\t", 'n' => "\n", 'v' => "\v", 'f' => "\f", 'r' => "\r"}.freeze
@@ -130,6 +98,11 @@ module Undercover
 
     # Maps each changed path to the line numbers the change adds in it.
     #
+    # Plumbing (diff-index, diff-tree) rather than `git diff`: it never rewrites the index,
+    # and it ignores the diff settings in git config (prefixes, renames, textconv, external
+    # diffs, colour, context), so the output is plain to parse. The rest of the user's config
+    # still applies, such as filter drivers (Git LFS) and line endings.
+    #
     # Diffs the working tree against `compare_base` (or HEAD without one), as it makes
     # sense to run undercover against the most recent file versions; git leaves out
     # files a sparse checkout skips. With `commits_only`, diffs `compare_base` against
@@ -137,8 +110,8 @@ module Undercover
     def full_diff
       @full_diff ||= begin
         command = commits_only ? ['diff-tree', '-r', base_commit, 'HEAD'] : ['diff-index', base_commit || 'HEAD']
-        command.insert(1, '-p', *DIFF_FLAGS)
-        parse_diff(git!('-c', 'core.quotePath=false', *command, '--', *pathspec, env: GIT_ENV, forward_config: true))
+        command.insert(1, '-p', '-U0')
+        parse_diff(git!(*command, '--', *pathspec))
       end
     end
 
@@ -197,7 +170,7 @@ module Undercover
         when '-'
           old_left -= 1
         when '\\' then nil # "\ No newline at end of file"
-        else # context, empty when diff.suppressBlankEmpty is set
+        else # context, which GIT_DIFF_OPTS can add despite -U0
           line_no += 1
           new_left -= 1
           old_left -= 1
@@ -208,7 +181,8 @@ module Undercover
     end
 
     # Without renames both sides name the same path, `a/<path> b/<path>`, so the path is
-    # the first half. Git quotes paths holding special characters, C-style.
+    # the first half. Git quotes paths holding special characters, C-style, and by default
+    # (core.quotePath) any non-ASCII ones.
     def diff_header_path(line)
       rest = line.byteslice(DIFF_HEADER.bytesize..)
       path = if rest.start_with?('"')
@@ -227,32 +201,18 @@ module Undercover
       end
     end
 
-    def git!(*args, **)
-      out, err, status = git(*args, **)
+    def git!(*args)
+      out, err, status = git(*args)
       return out if status.success?
 
       raise GitError, "`git #{args.join(' ')}` failed: #{err.force_encoding(Encoding::UTF_8).strip}"
     end
 
     # @return [Array(String, String, Process::Status)] binary stdout and stderr, status
-    def git(*, env: {}, forward_config: false)
-      config = forward_config ? forwarded_config_args : []
-      Open3.capture3(env, 'git', *@repo_args, *config, *, binmode: true)
+    def git(*)
+      Open3.capture3('git', *@repo_args, *, binmode: true)
     rescue Errno::ENOENT
       raise GitError, 'undercover requires the `git` executable on PATH'
-    end
-
-    def forwarded_config_args
-      @forwarded_config_args ||= begin
-        # exits 1 with no output when nothing matches
-        out, = git('config', '--show-scope', '-z', '--get-regexp', FORWARDED_CONFIG)
-        out.split("\0").each_slice(2).flat_map do |scope, pair|
-          next [] unless FORWARDED_SCOPES.include?(scope) && pair
-
-          key, value = pair.split("\n", 2)
-          ['-c', "#{key}=#{value}"]
-        end
-      end
     end
   end
 end

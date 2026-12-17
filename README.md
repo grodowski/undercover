@@ -35,7 +35,7 @@ Or install it yourself as:
 
     $ gem install undercover
 
-`undercover` reads diffs with the `git` executable, which must be on your `PATH`.
+`undercover` reads diffs with the `git` executable (2.13 or newer), which must be on your `PATH`.
 
 ## Setting up coverage reporting
 

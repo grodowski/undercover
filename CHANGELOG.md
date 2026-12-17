@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Changed
-- Read diffs with the system `git` executable instead of `rugged`/libgit2, dropping the native extension. `git` must be on `PATH`. ([#286](https://github.com/grodowski/undercover/pull/286))
+- Read diffs with the system `git` executable instead of `rugged`/libgit2, dropping the native extension. `git` 2.13 or newer must be on `PATH`. ([#286](https://github.com/grodowski/undercover/pull/286))
 
 ## Fixed
 - `--compare` on a shallow clone with no common merge base diffs against the compare ref, and a compare ref missing locally fails with a clear error ([#286](https://github.com/grodowski/undercover/pull/286))

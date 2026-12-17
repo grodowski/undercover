@@ -41,7 +41,7 @@ describe Undercover::CLI do
 
   it 'prints git errors and exits 1' do
     expect do
-      expect(subject.run(%w[-lspec/fixtures/sample.lcov -gspec/fixtures/test.git --compare no-such-ref])).to eq(1)
+      expect(subject.run(%w[-sspec/fixtures/nocov.json -gspec/fixtures/test.git --compare no-such-ref])).to eq(1)
     end.to output(/ERROR: compare ref `no-such-ref` was not found in the local repository/).to_stdout
   end
 

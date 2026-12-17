@@ -189,47 +189,53 @@ describe Undercover::Changeset do
     expect { described_class.new(nil, '--output=/tmp/x') }.to raise_error(ArgumentError, /invalid compare ref/)
   end
 
-  describe 'isolated from git configuration' do
-    before do
+  # Plumbing ignores diff settings, so none of these may change what is parsed, while the
+  # user's own config must still apply: Git LFS keeps its filter driver in ~/.gitconfig.
+  it 'ignores diff settings in git config and the environment, but honours filter drivers' do
+    global = File.join(@tmp, 'gitconfig')
+    File.write(global, <<~CONFIG)
+      [filter "fake-lfs"]
+      \tclean = sed s/^REAL/POINTER/
+      \tsmudge = sed s/^POINTER/REAL/
+      \trequired = true
+    CONFIG
+    with_env('GIT_CONFIG_GLOBAL' => global) do
       init_repo
-      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n")
+      write(File.join(repo, '.gitattributes'), "*.rb diff=upcase\n*.bin filter=fake-lfs\n")
+      write(File.join(repo, 'asset.bin'), "REAL content\n")
+      write(File.join(repo, "z\u00f3\u0142w.rb"), "a\n")
+      git(repo, 'add', '.')
+      git(repo, 'commit', '-qm', 'attributes')
     end
+    File.open(File.join(repo, '.git/config'), 'a') { |config| config.write(<<~CONFIG) }
+      [diff]
+      \tnoprefix = true
+      \tmnemonicPrefix = true
+      \trelative = true
+      \tcontext = 9
+      \tinterHunkContext = 20
+      \trenames = copies
+      \texternal = false
+      [diff "upcase"]
+      \ttextconv = tr a-z A-Z
+      [color]
+      \tui = always
+      [core]
+      \tquotePath = false
+    CONFIG
 
-    it 'parses the same diff whatever the config and environment ask for' do
-      global = File.join(@tmp, 'gitconfig')
-      File.write(global, "[diff]\n\tnoprefix = true\n\tcontext = 9\n[color]\n\tui = always\n")
-      git(repo, 'config', 'diff.external', 'false')
-      git(repo, 'config', 'diff.mnemonicPrefix', 'true')
-      git(repo, 'config', 'diff.relative', 'true')
-      git(repo, 'config', 'diff.interHunkContext', '20')
-      git(repo, 'config', 'color.diff', 'always')
-      git(repo, 'config', 'diff.upcase.textconv', 'tr a-z A-Z')
-      write(File.join(repo, '.git/info/attributes'), "*.rb diff=upcase\n")
-      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n# tail\n")
+    FileUtils.touch(File.join(repo, 'asset.bin'), mtime: Time.now + 60) # stat changed, cleaned content did not
+    write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n# tail\n")
+    write(File.join(repo, "z\u00f3\u0142w.rb"), "a\nb\n")
+    git(repo, 'mv', 'apps/admin/admin.rb', 'apps/admin/moved.rb')
+    changeset = described_class.new(File.join(repo, '.git'))
 
-      changeset = described_class.new(File.join(repo, '.git'))
-
-      with_env('GIT_CONFIG_GLOBAL' => global, 'GIT_DIFF_OPTS' => '--unified=5', 'GIT_EXTERNAL_DIFF' => 'false') do
-        Dir.chdir(File.join(repo, 'apps')) do
-          expect(changed_lines(changeset)).to eq('apps/dash/main.rb' => [3, 5])
-        end
-      end
-    end
-
-    it 'carries safe.directory, line ending and index.sparse settings over from user config' do
-      global = File.join(@tmp, 'gitconfig')
-      File.write(
-        global,
-        "[safe]\n\tdirectory = /srv/app\n[core]\n\tautocrlf = input\n\tfsmonitor = true\n" \
-        "[index]\n\tsparse = true\n[diff]\n\tnoprefix = true\n"
-      )
-      git(repo, 'config', 'core.autocrlf', 'false')
-      changeset = described_class.new(File.join(repo, '.git'))
-
-      with_env('GIT_CONFIG_GLOBAL' => global, 'GIT_CONFIG_NOSYSTEM' => '1') do
-        expect(changeset.send(:forwarded_config_args))
-          .to eq(['-c', 'safe.directory=/srv/app', '-c', 'core.autocrlf=input', '-c', 'index.sparse=true'])
-        expect(changeset.file_paths).to eq(['apps/dash/main.rb'])
+    with_env('GIT_CONFIG_GLOBAL' => global, 'GIT_DIFF_OPTS' => '--unified=5', 'GIT_EXTERNAL_DIFF' => 'false') do
+      Dir.chdir(File.join(repo, 'apps')) do
+        expect(changeset.file_paths)
+          .to eq(['apps/admin/admin.rb', 'apps/admin/moved.rb', 'apps/dash/main.rb', "z\u00f3\u0142w.rb"])
+        expect(changed_lines(changeset))
+          .to eq('apps/admin/moved.rb' => [1, 2], 'apps/dash/main.rb' => [3, 5], "z\u00f3\u0142w.rb" => [2])
       end
     end
   end
@@ -237,10 +243,10 @@ describe Undercover::Changeset do
   describe 'parsing the diff' do
     before { init_repo }
 
-    it 'handles binary files, deletions, quoted names and lines that look like headers' do
+    it 'handles binary files, deletions, quoted names, missing newlines and lines that look like headers' do
       write(File.join(repo, 'blob.bin'), "\x00\x01".b)
       write(File.join(repo, 'two words.rb'), "a\n")
-      write(File.join(repo, 'zółw.rb'), "a\n")
+      write(File.join(repo, 'zół\\w.rb'), 'a')
       write(File.join(repo, "say \"hi\"\t.rb"), "a\n")
       write(File.join(repo, 'headers.rb'), "-- a/x\nkeep\n")
       git(repo, 'add', '.')
@@ -249,40 +255,19 @@ describe Undercover::Changeset do
       write(File.join(repo, 'blob.bin'), "\x00\x02".b)
       FileUtils.rm(File.join(repo, 'README.md'))
       write(File.join(repo, 'two words.rb'), "a\nb\n")
-      write(File.join(repo, 'zółw.rb'), "b\n")
+      write(File.join(repo, 'zół\\w.rb'), "a\nb")
       write(File.join(repo, "say \"hi\"\t.rb"), "a\nb\n")
       write(File.join(repo, 'headers.rb'), "keep\ndiff --git a/y b/y\n@@ -1 +1 @@\n")
 
       changeset = described_class.new(File.join(repo, '.git'))
 
       expect(changeset.file_paths).to eq(
-        ['README.md', 'blob.bin', 'headers.rb', "say \"hi\"\t.rb", 'two words.rb', 'zółw.rb']
+        ['README.md', 'blob.bin', 'headers.rb', "say \"hi\"\t.rb", 'two words.rb', 'zół\\w.rb']
       )
       expect(changed_lines(changeset)).to eq(
-        'headers.rb' => [2, 3], "say \"hi\"\t.rb" => [2], 'two words.rb' => [2], 'zółw.rb' => [1]
+        'headers.rb' => [2, 3], "say \"hi\"\t.rb" => [2], 'two words.rb' => [2], 'zół\\w.rb' => [1, 2]
       )
       expect(changeset.file_paths.map(&:encoding).uniq).to eq([Encoding::UTF_8])
-    end
-
-    it 'counts lines through context, blank lines and missing newline markers' do
-      diff = <<~'DIFF'.b
-        diff --git "a/z\303\263\\w.rb" "b/z\303\263\\w.rb"
-        --- "a/z\303\263\\w.rb"
-        +++ "b/z\303\263\\w.rb"
-        @@ -1,3 +1,4 @@
-         context
-        +added
-
-        -last
-        \ No newline at end of file
-        +last
-        diff --git a/next.rb b/next.rb
-        @@ -0,0 +1 @@
-        +new
-      DIFF
-      changeset = described_class.new(File.join(repo, '.git'))
-
-      expect(changeset.send(:parse_diff, diff)).to eq("z\u00f3\\w.rb" => [2, 4], 'next.rb' => [1])
     end
 
     it 'leaves the index alone and skips files whose stat changed but whose content did not' do
