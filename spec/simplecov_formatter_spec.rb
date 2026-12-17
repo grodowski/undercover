@@ -35,8 +35,8 @@ RSpec.describe 'SimpleCov::Formatter::Undercover' do
   end
 
   it 'formats coverage data correctly' do
-    expect(formatted_result[:coverage]['spec/fixtures/file_one']).to eq(branches: [], lines: lines7)
-    expect(formatted_result[:coverage]['spec/fixtures/file_two']).to eq(branches: [], lines: lines12)
+    expect(formatted_result[:coverage]['spec/fixtures/file_one']).to eq(branches: [], methods: [], lines: lines7)
+    expect(formatted_result[:coverage]['spec/fixtures/file_two']).to eq(branches: [], methods: [], lines: lines12)
   end
 
   it 'executes formatter in practice' do

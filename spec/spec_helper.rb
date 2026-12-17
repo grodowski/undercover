@@ -6,7 +6,7 @@ require 'pry'
 require 'simplecov'
 
 SimpleCov.start do
-  enable_coverage(:branch)
+  enable_coverage(:branch, :method)
   skip(/^\/spec\//)
   skip('lib/undercover/version.rb')
 end
