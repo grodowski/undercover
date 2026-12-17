@@ -6,12 +6,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Changed
-- Read diffs with the system `git` executable instead of `rugged`/libgit2, dropping the native extension. `git` must be on `PATH`. Repositories using reftable refs, `extensions.worktreeconfig`, sparse indexes and linked worktrees now work, and diffs are unaffected by user and system git config ([#285](https://github.com/grodowski/undercover/issues/285))
-- Without `--git-dir`, find the repository from the working directory, so undercover runs from a monorepo subdirectory or a linked worktree without one, honouring `GIT_DIR`, `GIT_WORK_TREE` and `core.worktree` ([#285](https://github.com/grodowski/undercover/issues/285))
+- Read diffs with the system `git` executable instead of `rugged`/libgit2, dropping the native extension. `git` must be on `PATH`. ([#286](https://github.com/grodowski/undercover/pull/286))
 
-### Fixed
-- `--compare` on a shallow clone with no common merge base diffs against the compare ref, and a compare ref missing locally fails with a clear error ([#285](https://github.com/grodowski/undercover/issues/285))
-- Edits outside the covered directory of a monorepo no longer raise a stale coverage warning ([#285](https://github.com/grodowski/undercover/issues/285))
+## Fixed
+- `--compare` on a shallow clone with no common merge base diffs against the compare ref, and a compare ref missing locally fails with a clear error ([#286](https://github.com/grodowski/undercover/pull/286))
+- Edits outside the covered directory of a monorepo no longer raise a stale coverage warning ([#286](https://github.com/grodowski/undercover/pull/286))
+
+### Added
+- Use SimpleCov's method coverage when it is enabled (`enable_coverage(:method)`): flag changed methods that were never called, which line coverage reports as covered for one-line methods and misses for changed signatures, and stop flagging called methods whose body has no line events ([#282](https://github.com/grodowski/undercover/pull/282))
 
 ## [0.9.0] - 2026-10-26
 ### Added
