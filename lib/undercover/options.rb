@@ -53,8 +53,7 @@ module Undercover
     def initialize
       @run_mode = DIFF_TRIGGER_LINE
       @file_scope = FILE_SCOPE_EXTENDED
-      # set defaults
-      self.git_dir = '.git'
+      # set defaults, git_dir is discovered from the working directory unless given
       self.glob_allow_filters = DEFAULT_FILE_INCLUDE_GLOBS
       self.glob_reject_filters = DEFAULT_FILE_EXCLUDE_GLOBS
       self.max_warnings_limit = nil
@@ -155,7 +154,7 @@ module Undercover
     end
 
     def git_dir_option(parser)
-      desc = 'Override `.git` with a custom directory'
+      desc = 'Path to the git dir (or a worktree\'s `.git` file), found from the working directory by default'
       parser.on('-g', '--git-dir dir', desc) do |dir|
         self.git_dir = dir
       end

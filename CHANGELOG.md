@@ -6,7 +6,16 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Added
-- Use SimpleCov's method coverage when it is enabled (`enable_coverage(:method)`): flag changed methods that were never called, which line coverage reports as covered for one-line methods and misses for changed signatures, and stop flagging called methods whose body has no line events
+- Use SimpleCov's method coverage when it is enabled (`enable_coverage(:method)`): flag changed methods that were never called, which line coverage reports as covered for one-line methods and misses for changed signatures, and stop flagging called methods whose body has no line events. Projects that already enable method coverage may see new warnings after upgrading ([#282](https://github.com/grodowski/undercover/pull/282))
+
+### Changed
+- **Breaking:** read diffs with the system `git` executable instead of `rugged`/libgit2, which removes the native extension build. `git` 2.13 or newer must be on `PATH`, so add it to CI images that lack it. `rugged` is no longer installed alongside undercover: add it to your own Gemfile if you relied on that. Code calling `Undercover::Changeset` directly now gets `Undercover::Changeset::GitError` instead of `Rugged` errors; with an explicit git dir it is raised when the repository is first read rather than in `Changeset.new` ([#286](https://github.com/grodowski/undercover/pull/286))
+- **Breaking:** without `--git-dir`, git locates the repository from the working directory and honours `GIT_DIR`, `GIT_WORK_TREE` and `core.worktree`, where undercover used to open `./.git` and ignore them. `Undercover::Options#git_dir` defaults to `nil` instead of `'.git'` ([#286](https://github.com/grodowski/undercover/pull/286))
+- Repositories using reftable refs, `extensions.worktreeconfig` or a sparse index now work, as do linked worktrees and a monorepo subdirectory without `--git-dir`. Files behind Git LFS or other filter drivers are compared as git compares them ([#286](https://github.com/grodowski/undercover/pull/286))
+
+### Fixed
+- A `--compare` ref missing from the local repository fails with a clear error instead of a stack trace ([#286](https://github.com/grodowski/undercover/pull/286))
+- Edits outside the covered directory of a monorepo no longer raise a stale coverage warning, and a change touching only those reports no reportable changes ([#286](https://github.com/grodowski/undercover/pull/286))
 
 ## [0.9.0] - 2026-10-26
 ### Added

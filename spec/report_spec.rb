@@ -313,9 +313,11 @@ describe Undercover::Report do
     end
 
     it 'ignores changes outside the coverage root' do
+      expect(changeset.file_paths).to include('admin_app/app.rb')
+
       report.build
 
-      expect(changeset.file_paths).to include('admin_app/app.rb')
+      expect(changeset.file_paths).not_to include('admin_app/app.rb')
       expect(report.results.keys).not_to include('admin_app/app.rb')
       expect(report.results.keys.sort).to eq(%w[app/lib/foo_lib.rb app/main.rb])
     end

@@ -54,7 +54,7 @@ describe Undercover::Options do
       # parsed for compatibility with existing .undercover config files, but the
       # project root now comes from the repository --git-dir points at
       expect(options.path).to eq('some/project')
-      expect(options.git_dir).to eq('.git')
+      expect(options.git_dir).to be_nil
     end
 
     it 'accepts --ruby-syntax, warns once and ignores it' do

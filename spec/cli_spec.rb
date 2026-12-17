@@ -21,7 +21,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         ),
         mock_simplecov_result_adapter
@@ -37,6 +37,12 @@ describe Undercover::CLI do
     expect(Undercover::Changeset)
       .to receive(:new).with('spec/fixtures/test.git', 'master', commits_only: true).and_call_original
     subject.run(%w[-gspec/fixtures/test.git --compare master --commits-only])
+  end
+
+  it 'prints git errors and exits 1' do
+    expect do
+      expect(subject.run(%w[-sspec/fixtures/nocov.json -gspec/fixtures/test.git --compare no-such-ref])).to eq(1)
+    end.to output(/ERROR: compare ref `no-such-ref` was not found in the local repository/).to_stdout
   end
 
   it 'errors on --commits-only without --compare' do
@@ -58,7 +64,7 @@ describe Undercover::CLI do
       .with(
         undercover_options(
           lcov: match('spec/fixtures/sample.lcov'),
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         )
       )
@@ -76,7 +82,7 @@ describe Undercover::CLI do
       .with(
         undercover_options(
           lcov: match('made_up.lcov'),
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         )
       )
@@ -113,7 +119,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: 'HEAD~1'
         ),
         mock_simplecov_result_adapter
@@ -132,7 +138,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil,
           glob_allow_filters: ['*.rb', '*.rake'],
           glob_reject_filters: ['Rakefile']
@@ -372,7 +378,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil,
           max_warnings_limit: 5
         ),
@@ -392,7 +398,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: nil,
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil,
           max_warnings_limit: 10
         ),
@@ -438,7 +444,7 @@ describe Undercover::CLI do
     allow_any_instance_of(Undercover::Report).to receive(:flagged_results) { [] }
 
     expect(Undercover::SimplecovResultAdapter)
-      .to receive(:parse).with(json_file, instance_of(Undercover::Options), hash_including(only_files: anything))
+      .to receive(:parse).with(json_file, instance_of(Undercover::Options))
       .and_return(double(coverage: [], ignored_files: [], coverage_keys: [], simplecov_root: nil,
                          coverage_root: Undercover::CoverageRoot::NONE, :coverage_root= => nil, :erb_coverage? => true))
 
@@ -488,17 +494,36 @@ describe Undercover::CLI do
     subject.run(['-s', 'test.json'])
   end
 
-  it 'passes nil only_files to the adapter when the changeset has no changed files' do
+  it 'passes nil only_files to the lcov parser when the changeset has no changed files' do
     stub_stdout
-    stub_build
+    allow_any_instance_of(Undercover::Options).to receive(:guess_resultset_path)
     allow_any_instance_of(Undercover::Changeset).to receive(:file_paths).and_return([])
+    allow_any_instance_of(Undercover::Report).to receive(:validate) { nil }
+    allow_any_instance_of(Undercover::Report).to receive(:build) { |rep| rep }
+    allow_any_instance_of(Undercover::Report).to receive(:flagged_results) { [] }
 
-    expect(Undercover::SimplecovResultAdapter)
+    expect(Undercover::LcovParser)
       .to receive(:parse)
       .with(anything, instance_of(Undercover::Options), hash_including(only_files: nil))
-      .and_return(mock_simplecov_result_adapter)
+      .and_return(mock_lcov_parser)
 
-    subject.run([])
+    subject.run(['-l', 'spec/fixtures/sample.lcov'])
+  end
+
+  it 'passes changed file_paths as only_files to the lcov parser' do
+    stub_stdout
+    allow_any_instance_of(Undercover::Options).to receive(:guess_resultset_path)
+    allow_any_instance_of(Undercover::Changeset).to receive(:file_paths).and_return(['lib/foo.rb'])
+    allow_any_instance_of(Undercover::Report).to receive(:validate) { nil }
+    allow_any_instance_of(Undercover::Report).to receive(:build) { |rep| rep }
+    allow_any_instance_of(Undercover::Report).to receive(:flagged_results) { [] }
+
+    expect(Undercover::LcovParser)
+      .to receive(:parse)
+      .with(anything, instance_of(Undercover::Options), hash_including(only_files: ['lib/foo.rb']))
+      .and_return(mock_lcov_parser)
+
+    subject.run(['-l', 'spec/fixtures/sample.lcov'])
   end
 
   it 'parses lcov report and passes it to the report builder' do
@@ -515,7 +540,7 @@ describe Undercover::CLI do
         instance_of(Undercover::Changeset),
         undercover_options(
           lcov: 'spec/fixtures/sample.lcov',
-          git_dir: '.git',
+          git_dir: nil,
           compare: nil
         ),
         mock_lcov_parser
@@ -593,8 +618,7 @@ describe Undercover::CLI do
     allow(File).to receive(:exist?).with('coverage/coverage.json').and_return(true)
     allow(File).to receive(:exist?).with('./.undercover').and_return(false)
     allow(File).to receive(:open) { file_stub }
-    allow(Undercover::SimplecovResultAdapter).to receive(:parse).with(file_stub, instance_of(Undercover::Options),
-                                                                      hash_including(only_files: anything)) do
+    allow(Undercover::SimplecovResultAdapter).to receive(:parse).with(file_stub, instance_of(Undercover::Options)) do
       mock_simplecov_result_adapter
     end
     allow(Undercover::LcovParser).to receive(:parse).with(file_stub, instance_of(Undercover::Options),

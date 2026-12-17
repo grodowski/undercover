@@ -31,18 +31,24 @@ module Undercover
       return handle_commits_only_without_compare if opts.commits_only && !opts.compare
 
       changeset_obj = changeset(opts)
-      only_files = changeset_obj.file_paths.then { |f| f.empty? ? nil : f }
 
       simplecov_adapter = if opts.simplecov_resultset
-                            SimplecovResultAdapter.parse(File.open(opts.simplecov_resultset), opts,
-                                                         only_files: only_files)
+                            SimplecovResultAdapter.parse(File.open(opts.simplecov_resultset), opts)
                           else
+                            only_files = changeset_obj.file_paths.then { |f| f.empty? ? nil : f }
                             # TODO: lcov will be deprecated end of 2025 and we'll be able to refactor harder
                             LcovParser.parse(File.open(opts.lcov), opts, only_files: only_files)
                           end
 
       report = Undercover::Report.new(changeset_obj, opts, simplecov_adapter).build
       handle_report_validation(report, coverage_path, opts)
+    rescue Changeset::GitError => e
+      handle_git_error(e)
+    end
+
+    def self.handle_git_error(error)
+      puts Rainbow("❌ ERROR: #{error.message}").red
+      1
     end
 
     def self.handle_missing_coverage_path(_opts = nil)
@@ -144,7 +150,8 @@ module Undercover
     end
 
     # --git-dir is resolved against the working directory, and the repository it points
-    # at determines the project root. Everything else is derived from there.
+    # at determines the project root; without it git finds the repository from the
+    # working directory. Everything else is derived from there.
     def self.changeset(opts)
       Undercover::Changeset.new(opts.git_dir, opts.compare, commits_only: opts.commits_only)
     end
