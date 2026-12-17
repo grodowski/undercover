@@ -6,9 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Changed
-- Read diffs with the system `git` executable instead of `rugged`/libgit2, dropping the native extension. `git` 2.13 or newer must be on `PATH`. ([#286](https://github.com/grodowski/undercover/pull/286))
+- **Breaking:** read diffs with the system `git` executable instead of `rugged`/libgit2, dropping the native extension. `git` 2.13 or newer must be on `PATH`, and `rugged` is no longer installed with undercover. Repositories using reftable refs, `extensions.worktreeconfig`, sparse indexes and linked worktrees now work. Git errors raise `Undercover::Changeset::GitError` ([#286](https://github.com/grodowski/undercover/pull/286))
+- **Breaking:** without `--git-dir`, git finds the repository from the working directory instead of undercover assuming `./.git`, so it runs from a monorepo subdirectory or a linked worktree, and honours `GIT_DIR`, `GIT_WORK_TREE` and `core.worktree` ([#286](https://github.com/grodowski/undercover/pull/286))
 
-## Fixed
+### Fixed
 - `--compare` on a shallow clone with no common merge base diffs against the compare ref, and a compare ref missing locally fails with a clear error ([#286](https://github.com/grodowski/undercover/pull/286))
 - Edits outside the covered directory of a monorepo no longer raise a stale coverage warning ([#286](https://github.com/grodowski/undercover/pull/286))
 
