@@ -106,17 +106,39 @@ module Undercover
       skipped = report.globbed_out_files
       return if skipped.empty?
       return warn_erb_is_opt_in(skipped) if erb_not_opted_in?(skipped, opts)
-      return warn_globbed_out_besides_erb(skipped) if report.erb_files_without_coverage.any?
+      return unless custom_globs?(opts)
 
-      warn(Rainbow("⚠️  WARNING: nothing was checked - all #{skipped.size} candidate file(s) were " \
-                   'skipped by --include-files/--exclude-files. Globs are matched relative to the ' \
-                   'directory SimpleCov covered, so they should not repeat its path.').yellow)
+      hint = glob_root_hint(report.coverage_root, opts)
+      return warn_globbed_out_besides_erb(skipped, hint) if report.erb_files_without_coverage.any?
+
+      warn(Rainbow("⚠️  WARNING: nothing was checked - all #{skipped.size} changed file(s) were " \
+                   "skipped by --include-files/--exclude-files.#{hint}").yellow)
+    end
+
+    # Globs are matched from the directory SimpleCov covered, so in a monorepo a glob that
+    # starts with that directory matches nothing. Silent when coverage is at the repo root.
+    def self.glob_root_hint(coverage_root, opts)
+      return '' if coverage_root.nil? || coverage_root.empty?
+
+      hint = " Globs are matched from #{coverage_root}, the directory SimpleCov covered"
+      prefix = "#{coverage_root}/"
+      glob = (opts.glob_allow_filters + opts.glob_reject_filters).find { _1.start_with?(prefix) }
+      return "#{hint}." unless glob
+
+      "#{hint}: write #{glob.delete_prefix(prefix)}, not #{glob}."
+    end
+
+    # The default globs drop non-Ruby files and specs on purpose: a changed README is not
+    # a misconfigured glob, so only blame globs the user chose.
+    def self.custom_globs?(opts)
+      opts.glob_allow_filters != Options::DEFAULT_FILE_INCLUDE_GLOBS ||
+        opts.glob_reject_filters != Options::DEFAULT_FILE_EXCLUDE_GLOBS
     end
 
     # Templates skipped for lack of coverage were candidates too, so not everything was globbed out
-    def self.warn_globbed_out_besides_erb(skipped)
-      warn(Rainbow("⚠️  WARNING: besides those ERB templates, #{skipped.size} candidate file(s) were skipped " \
-                   'by --include-files/--exclude-files.').yellow)
+    def self.warn_globbed_out_besides_erb(skipped, hint)
+      warn(Rainbow("⚠️  WARNING: besides those ERB templates, #{skipped.size} changed file(s) were skipped " \
+                   "by --include-files/--exclude-files.#{hint}").yellow)
     end
 
     # The default globs skip ERB templates, so blaming the glob root would mislead

@@ -169,16 +169,59 @@ describe Undercover::CLI do
     expect(subject.run([])).to eq(1)
   end
 
-  it 'warns when every candidate file was skipped by the globs' do
+  it 'warns when every changed file was skipped by the globs' do
     stub_stdout
 
     mock_report = report_double(globbed_out_files: %w[app/main.rb app/lib/foo.rb])
     stub_build.and_return(mock_report)
     allow(mock_report).to receive(:flagged_results) { [] }
 
-    expect { subject.run([]) }.to output(
-      a_string_matching(/nothing was checked - all 2 candidate file\(s\) were skipped/).and(a_string_excluding('ERB'))
+    expect { subject.run(['-f', 'apps/dash/**/*.rb']) }.to output(
+      a_string_matching(/nothing was checked - all 2 changed file\(s\) were skipped/).and(a_string_excluding('ERB'))
     ).to_stderr
+  end
+
+  it 'does not mention the covered directory when coverage is at the repository root' do
+    stub_stdout
+    mock_report = report_double(globbed_out_files: %w[app/main.rb])
+    stub_build.and_return(mock_report)
+    allow(mock_report).to receive(:flagged_results) { [] }
+
+    expect { subject.run(['-f', 'app/models/*.rb']) }
+      .to output(a_string_excluding('Globs are matched from')).to_stderr
+  end
+
+  it 'suggests the glob without the covered directory when a glob repeats it' do
+    stub_stdout
+    mock_report = report_double(globbed_out_files: %w[apps/dash/lib/foo.rb], coverage_root: 'apps/dash')
+    stub_build.and_return(mock_report)
+    allow(mock_report).to receive(:flagged_results) { [] }
+
+    expect { subject.run(['-f', 'apps/dash/**/*.rb']) }.to output(
+      a_string_including('Globs are matched from apps/dash, the directory SimpleCov covered: ' \
+                         'write **/*.rb, not apps/dash/**/*.rb.')
+    ).to_stderr
+  end
+
+  it 'names the covered directory without an example when no glob repeats it' do
+    stub_stdout
+    mock_report = report_double(globbed_out_files: %w[apps/dash/lib/foo.rb], coverage_root: 'apps/dash')
+    stub_build.and_return(mock_report)
+    allow(mock_report).to receive(:flagged_results) { [] }
+
+    expect { subject.run(['-f', 'app/**/*.rb']) }.to output(
+      a_string_including('Globs are matched from apps/dash, the directory SimpleCov covered.')
+    ).to_stderr
+  end
+
+  it 'does not blame the default globs for skipping files they leave out on purpose' do
+    stub_stdout
+
+    mock_report = report_double(globbed_out_files: %w[CHANGELOG.md spec/foo_spec.rb])
+    stub_build.and_return(mock_report)
+    allow(mock_report).to receive(:flagged_results) { [] }
+
+    expect { subject.run([]) }.not_to output.to_stderr
   end
 
   it 'explains that ERB templates are opt-in when the default globs skipped them' do
@@ -199,7 +242,7 @@ describe Undercover::CLI do
     allow(mock_report).to receive(:flagged_results) { [] }
 
     expect { subject.run(['-f', 'apps/dash/**/*.erb']) }
-      .to output(/all 1 candidate file\(s\) were skipped by --include-files/).to_stderr
+      .to output(/all 1 changed file\(s\) were skipped by --include-files/).to_stderr
   end
 
   it 'warns when ERB templates were skipped for lack of eval coverage' do
@@ -233,7 +276,7 @@ describe Undercover::CLI do
     allow(mock_report).to receive(:flagged_results) { [] }
 
     expect { subject.run(['-f', '*.rb,*.erb']) }.to output(
-      a_string_matching(/skipped 1 ERB template\(s\).*\n.*besides those ERB templates, 2 candidate file\(s\)/)
+      a_string_matching(/skipped 1 ERB template\(s\).*\n.*besides those ERB templates, 2 changed file\(s\)/)
         .and(a_string_excluding('nothing was checked'))
     ).to_stderr
   end
@@ -590,7 +633,8 @@ describe Undercover::CLI do
   def report_double(**attrs)
     instance_double(
       Undercover::Report,
-      validate: nil, results: {}, globbed_out_files: [], erb_files_without_coverage: [], **attrs
+      validate: nil, results: {}, globbed_out_files: [], erb_files_without_coverage: [], coverage_root: '',
+      **attrs
     )
   end
 
