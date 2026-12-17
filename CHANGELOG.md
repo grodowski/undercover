@@ -5,8 +5,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-12-17
 ### Added
-- Use SimpleCov's method coverage when it is enabled (`enable_coverage(:method)`): flag changed methods that were never called, which line coverage reports as covered for one-line methods and misses for changed signatures, and stop flagging called methods whose body has no line events. Projects that already enable method coverage may see new warnings after upgrading ([#282](https://github.com/grodowski/undercover/pull/282))
+- Use SimpleCov's method coverage when it is enabled (`enable_coverage(:method)`): flag changed methods that were never called, which line coverage reports as covered for one-line methods and misses for changed signatures, and stop flagging called methods whose body has no line events. Projects that already enable method coverage may see new warnings after upgrading ([#282](https://github.com/grodowski/undercover/pull/282) by [@zverok](https://github.com/zverok))
 
 ### Changed
 - **Breaking:** read diffs with the system `git` executable instead of `rugged`/libgit2, which removes the native extension build. `git` 2.13 or newer must be on `PATH`, so add it to CI images that lack it. `rugged` is no longer installed alongside undercover: add it to your own Gemfile if you relied on that. Code calling `Undercover::Changeset` directly now gets `Undercover::Changeset::GitError` instead of `Rugged` errors; with an explicit git dir it is raised when the repository is first read rather than in `Changeset.new` ([#286](https://github.com/grodowski/undercover/pull/286))
@@ -252,7 +254,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 - First release of `undercover` 🎉
 
-[Unreleased]: https://github.com/grodowski/undercover/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/grodowski/undercover/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/grodowski/undercover/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/grodowski/undercover/compare/v0.8.5...v0.9.0
 [0.8.5]: https://github.com/grodowski/undercover/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/grodowski/undercover/compare/v0.8.3...v0.8.4
