@@ -59,6 +59,11 @@ describe Undercover::Changeset do
       .to raise_error(ArgumentError, 'commits_only requires a compare_base')
   end
 
+  it 'refuses commits_only with include_untracked' do
+    expect { Undercover::Changeset.new('spec/fixtures/test.git', 'master', commits_only: true, include_untracked: true) }
+      .to raise_error(ArgumentError, 'commits_only cannot include untracked files')
+  end
+
   it 'answers whether HEAD has a path, whatever the working tree holds' do
     changeset = Undercover::Changeset.new('spec/fixtures/test.git')
 

@@ -221,6 +221,7 @@ Usage: undercover [options]
     -g, --git-dir dir                Path to the git dir (or a worktree's `.git` file), found from the working directory by default
     -c, --compare ref                Generate coverage warnings for all changes after `ref`
         --commits-only               Only check committed changes after `--compare ref`, ignoring the index and working tree
+        --include-untracked          Also check untracked files that are not ignored, every line counted as added
     -w, --max-warnings limit         Maximum number of warnings to generate before stopping analysis. Useful as a performance improvement for large diffs.
     -f, --include-files globs        Include files matching specified glob patterns (comma separated). Defaults to '*.rb,*.rake,*.ru,Rakefile'
     -x, --exclude-files globs        Skip files matching specified glob patterns (comma separated). Defaults to 'test/*,spec/*,db/*,config/*,*_test.rb,*_spec.rb,vendor/*'

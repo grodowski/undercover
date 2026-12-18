@@ -29,6 +29,7 @@ module Undercover
       return handle_missing_coverage_path(opts) if coverage_path.nil?
       return handle_missing_file(coverage_path) unless File.exist?(coverage_path)
       return handle_commits_only_without_compare if opts.commits_only && !opts.compare
+      return handle_commits_only_with_untracked if opts.commits_only && opts.include_untracked
 
       changeset_obj = changeset(opts)
 
@@ -66,6 +67,11 @@ module Undercover
 
     def self.handle_commits_only_without_compare
       puts Rainbow('❌ ERROR: --commits-only requires --compare ref').red
+      1
+    end
+
+    def self.handle_commits_only_with_untracked
+      puts Rainbow('❌ ERROR: --include-untracked cannot be combined with --commits-only').red
       1
     end
 
@@ -175,7 +181,8 @@ module Undercover
     # at determines the project root; without it git finds the repository from the
     # working directory. Everything else is derived from there.
     def self.changeset(opts)
-      Undercover::Changeset.new(opts.git_dir, opts.compare, commits_only: opts.commits_only)
+      Undercover::Changeset.new(opts.git_dir, opts.compare,
+                                commits_only: opts.commits_only, include_untracked: opts.include_untracked)
     end
   end
 end

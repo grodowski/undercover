@@ -35,8 +35,19 @@ describe Undercover::CLI do
     stub_build
 
     expect(Undercover::Changeset)
-      .to receive(:new).with('spec/fixtures/test.git', 'master', commits_only: true).and_call_original
+      .to receive(:new).with('spec/fixtures/test.git', 'master', commits_only: true, include_untracked: nil)
+      .and_call_original
     subject.run(%w[-gspec/fixtures/test.git --compare master --commits-only])
+  end
+
+  it 'creates a changeset that includes untracked files with --include-untracked' do
+    stub_stdout
+    stub_build
+
+    expect(Undercover::Changeset)
+      .to receive(:new).with('spec/fixtures/test.git', 'master', commits_only: nil, include_untracked: true)
+      .and_call_original
+    subject.run(%w[-gspec/fixtures/test.git --compare master --include-untracked])
   end
 
   it 'prints git errors and exits 1' do
@@ -52,6 +63,15 @@ describe Undercover::CLI do
     expect do
       expect(subject.run(['--commits-only'])).to eq(1)
     end.to output(/--commits-only requires --compare ref/).to_stdout
+  end
+
+  it 'errors on --commits-only with --include-untracked' do
+    stub_build
+
+    expect(Undercover::Changeset).not_to receive(:new)
+    expect do
+      expect(subject.run(%w[--compare master --commits-only --include-untracked])).to eq(1)
+    end.to output(/--include-untracked cannot be combined with --commits-only/).to_stdout
   end
 
   it 'reads options from project configuration file' do

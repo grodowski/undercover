@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
+require 'fileutils'
 require 'open3'
 require 'time'
+require 'tmpdir'
 
 module Undercover
   # The lines a change adds, read from the system `git` executable, which must be on PATH.
@@ -22,14 +24,18 @@ module Undercover
     # @param filter_set [Undercover::FilterSet, nil]
     # @param commits_only [Boolean] diff compare_base against HEAD, ignoring the index
     #   and working tree
-    def initialize(dir, compare_base = nil, filter_set = nil, commits_only: false)
+    # @param include_untracked [Boolean] also report untracked files that are not
+    #   ignored, every line of them added
+    def initialize(dir, compare_base = nil, filter_set = nil, commits_only: false, include_untracked: false)
       raise ArgumentError, 'commits_only requires a compare_base' if commits_only && !compare_base
+      raise ArgumentError, 'commits_only cannot include untracked files' if commits_only && include_untracked
       raise ArgumentError, "invalid compare ref: #{compare_base}" if compare_base.to_s.start_with?('-')
 
       @repo_args = repo_args_for(dir)
       @compare_base = compare_base
       @filter_set = filter_set
       @commits_only = commits_only
+      @include_untracked = include_untracked
     end
 
     # @return String absolute path to the repository working directory
@@ -80,7 +86,7 @@ module Undercover
 
     private
 
-    attr_reader :compare_base, :filter_set, :commits_only
+    attr_reader :compare_base, :filter_set, :commits_only, :include_untracked
 
     # An explicit --git-dir pins both the repository and its working tree, as libgit2
     # did. Git follows a `.git` file given as --git-dir to a linked worktree's gitdir.
@@ -111,7 +117,24 @@ module Undercover
       @full_diff ||= begin
         command = commits_only ? ['diff-tree', '-r', base_commit, 'HEAD'] : ['diff-index', base_commit || 'HEAD']
         command.insert(1, '-p', '-U0')
-        parse_diff(git!(*command, '--', *pathspec))
+        with_untracked_index { |env| parse_diff(git!(*command, '--', *pathspec, env: env)) }
+      end
+    end
+
+    # diff-index only compares the paths the index holds, so it never lists an untracked
+    # file. With include_untracked it diffs against a copy of the index in which `git add -N`
+    # has marked the untracked, non-ignored files as new without staging them, so git
+    # reports each one as it reports any new file: binary files, symlinks and attributes
+    # as git decides. The real index is left alone.
+    def with_untracked_index
+      return yield({}) unless include_untracked
+
+      Dir.mktmpdir('undercover') do |dir|
+        env = {'GIT_INDEX_FILE' => File.join(dir, 'index')}
+        index = git!('rev-parse', '--git-path', 'index').chomp
+        FileUtils.cp(index, env['GIT_INDEX_FILE']) if File.exist?(index)
+        git!('add', '--intent-to-add', '--', *(pathspec.empty? ? [':(top)'] : pathspec), env: env)
+        yield env
       end
     end
 
@@ -201,16 +224,16 @@ module Undercover
       end
     end
 
-    def git!(*args)
-      out, err, status = git(*args)
+    def git!(*args, env: {})
+      out, err, status = git(*args, env: env)
       return out if status.success?
 
       raise GitError, "`git #{args.join(' ')}` failed: #{err.force_encoding(Encoding::UTF_8).strip}"
     end
 
     # @return [Array(String, String, Process::Status)] binary stdout and stderr, status
-    def git(*)
-      Open3.capture3('git', *@repo_args, *, binmode: true)
+    def git(*, env: {})
+      Open3.capture3(env, 'git', *@repo_args, *, binmode: true)
     rescue Errno::ENOENT
       raise GitError, 'undercover requires the `git` executable on PATH'
     end

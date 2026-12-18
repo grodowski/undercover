@@ -42,6 +42,7 @@ module Undercover
                   :git_dir,
                   :compare,
                   :commits_only,
+                  :include_untracked,
                   :run_mode,
                   :file_scope,
                   :glob_allow_filters,
@@ -85,6 +86,7 @@ module Undercover
         git_dir_option(opts)
         compare_option(opts)
         commits_only_option(opts)
+        include_untracked_option(opts)
         ruby_syntax_option(opts)
         max_warnings_limit_option(opts)
         file_filters(opts)
@@ -171,6 +173,13 @@ module Undercover
       desc = 'Only check committed changes after `--compare ref`, ignoring the index and working tree'
       parser.on('--commits-only', desc) do
         self.commits_only = true
+      end
+    end
+
+    def include_untracked_option(parser)
+      desc = 'Also check untracked files that are not ignored, every line counted as added'
+      parser.on('--include-untracked', desc) do
+        self.include_untracked = true
       end
     end
 
