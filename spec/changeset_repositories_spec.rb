@@ -153,6 +153,78 @@ describe Undercover::Changeset do
 
       expect(changed_lines(changeset)).to eq('apps/admin/admin.rb' => [2])
     end
+
+    it 'adds the untracked files it holds with include_untracked' do
+      write(File.join(repo, 'apps/dash/new.rb'), "def new\nend\n")
+      changeset = described_class.new(File.join(repo, '.git'), 'main', include_untracked: true)
+
+      expect(changed_lines(changeset)).to eq('apps/admin/admin.rb' => [2], 'apps/dash/main.rb' => [3],
+                                             'apps/dash/new.rb' => [1, 2])
+    end
+  end
+
+  describe 'with untracked files' do
+    before do
+      init_repo
+      write(File.join(repo, '.gitignore'), "ignored.rb\n")
+      write(File.join(repo, '.gitattributes'), "generated.rb binary\n")
+      write(File.join(repo, 'apps/dash/main.rb'), "def main\n  1\n  2\nend\n")
+      write(File.join(repo, 'apps/dash/new.rb'), "def new\n  :n\nend")
+      write(File.join(repo, 'apps/admin/new.rb'), "def other\nend\n")
+      write(File.join(repo, 'apps/dash/ignored.rb'), "def ignored\nend\n")
+      write(File.join(repo, 'apps/dash/generated.rb'), "def generated\nend\n")
+      write(File.join(repo, 'apps/dash/blob.bin'), "\0\1\2\n")
+      write(File.join(repo, 'apps/dash/empty.rb'), '')
+      File.symlink('main.rb', File.join(repo, 'apps/dash/link.rb'))
+    end
+
+    it 'leaves them out by default' do
+      changeset = described_class.new(File.join(repo, '.git'))
+
+      expect(changed_lines(changeset)).to eq('apps/dash/main.rb' => [3])
+    end
+
+    it 'reports each as git reports a new file, skipping ignored files' do
+      changeset = described_class.new(File.join(repo, '.git'), include_untracked: true)
+
+      expect(changeset.file_paths).to eq(%w[.gitattributes .gitignore apps/admin/new.rb apps/dash/blob.bin
+                                            apps/dash/empty.rb apps/dash/generated.rb apps/dash/link.rb
+                                            apps/dash/main.rb apps/dash/new.rb])
+      expect(changed_lines(changeset)).to eq('.gitattributes' => [1], '.gitignore' => [1],
+                                             'apps/admin/new.rb' => [1, 2], 'apps/dash/link.rb' => [1],
+                                             'apps/dash/main.rb' => [3], 'apps/dash/new.rb' => [1, 2, 3])
+    end
+
+    it 'adds them to an empty index when the repository has none' do
+      FileUtils.rm(File.join(repo, '.git/index'))
+      changeset = described_class.new(File.join(repo, '.git'), include_untracked: true)
+
+      expect(changed_lines(changeset)).to include('apps/dash/new.rb' => [1, 2, 3])
+    end
+
+    it 'leaves the index alone' do
+      index = File.join(repo, '.git/index')
+      before = File.binread(index)
+      described_class.new(File.join(repo, '.git'), include_untracked: true).file_paths
+
+      expect(File.binread(index)).to eq(before)
+    end
+
+    it 'names them from the repository root, from a subdirectory without a git dir' do
+      changeset = Dir.chdir(File.join(repo, 'apps/dash')) do
+        described_class.new(nil, include_untracked: true).tap(&:file_paths)
+      end
+
+      expect(changeset.file_paths).to include('apps/admin/new.rb', 'apps/dash/new.rb', '.gitignore')
+    end
+
+    it 'keeps to the coverage root' do
+      changeset = described_class.new(File.join(repo, '.git'), nil,
+                                      Undercover::FilterSet.new(['*.rb'], [], [], coverage_root: 'apps/admin'),
+                                      include_untracked: true)
+
+      expect(changeset.file_paths).to eq(%w[apps/admin/new.rb])
+    end
   end
 
   describe 'in a shallow clone without a merge base' do

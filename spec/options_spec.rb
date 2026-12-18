@@ -32,6 +32,11 @@ describe Undercover::Options do
       expect(described_class.new.parse(['--commits-only']).commits_only).to be(true)
     end
 
+    it 'sets include_untracked from --include-untracked' do
+      expect(options.parse([]).include_untracked).to be_nil
+      expect(described_class.new.parse(['--include-untracked']).include_untracked).to be(true)
+    end
+
     it 'sets no_hint from --no-hint' do
       expect(options.parse([]).no_hint).to be_nil
       expect(described_class.new.parse(['--no-hint']).no_hint).to be(true)
