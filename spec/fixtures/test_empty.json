@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "ignored_files": []
+  },
+  "coverage": {
+    "program_xyz.rb": {
+      "lines": [
+        null,
+        1,
+        1,
+        1
+      ]
+    }
+  }
+}

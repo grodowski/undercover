@@ -6,7 +6,6 @@ require 'rainbow'
 require 'forwardable'
 require 'simplecov'
 
-require 'undercover/lcov_parser'
 require 'undercover/coverage_index'
 require 'undercover/result'
 require 'undercover/cli'
@@ -33,7 +32,6 @@ module Undercover
     def_delegators :changeset, :validate
 
     attr_reader :changeset,
-                :lcov,
                 :coverage_adapter,
                 :results,
                 :code_dir,
@@ -45,7 +43,7 @@ module Undercover
     #
     # @param changeset [Undercover::Changeset]
     # @param opts [Undercover::Options]
-    # @param coverage_adapter [Undercover::SimplecovResultAdapter|Undercover::LcovParser] pre-parsed coverage adapter
+    # @param coverage_adapter [Undercover::SimplecovResultAdapter] pre-parsed coverage adapter
     def initialize(changeset, opts, coverage_adapter)
       @coverage_adapter = coverage_adapter
       @changeset = changeset
@@ -150,9 +148,9 @@ module Undercover
                     coverage_root: coverage_root)
     end
 
-    # LCOV reports carry no SimpleCov.root, so fall back to where undercover runs, which
-    # is where SimpleCov ran for anyone invoking the CLI by hand. A wrong guess is caught
-    # by the covered-file check in CoverageRoot.
+    # Reports written without SimpleCov.root in their metadata fall back to where undercover
+    # runs, which is where SimpleCov ran for anyone invoking the CLI by hand. A wrong guess
+    # is caught by the covered-file check in CoverageRoot.
     def resolve_coverage_root
       simplecov_root = coverage_adapter.simplecov_root || Dir.pwd
       CoverageRoot.derive(code_dir, simplecov_root, coverage_adapter.coverage_keys, exists: method(:repository_path?))

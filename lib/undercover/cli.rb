@@ -25,21 +25,16 @@ module Undercover
     end
 
     def self.run_report(opts) # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
-      coverage_path = opts.simplecov_resultset || opts.lcov
+      return handle_lcov_given if opts.lcov_given
+
+      coverage_path = opts.simplecov_resultset
       return handle_missing_coverage_path(opts) if coverage_path.nil?
       return handle_missing_file(coverage_path) unless File.exist?(coverage_path)
       return handle_commits_only_without_compare if opts.commits_only && !opts.compare
 
       changeset_obj = changeset(opts)
 
-      simplecov_adapter = if opts.simplecov_resultset
-                            SimplecovResultAdapter.parse(File.open(opts.simplecov_resultset), opts)
-                          else
-                            only_files = changeset_obj.file_paths.then { |f| f.empty? ? nil : f }
-                            # TODO: lcov will be deprecated end of 2025 and we'll be able to refactor harder
-                            LcovParser.parse(File.open(opts.lcov), opts, only_files: only_files)
-                          end
-
+      simplecov_adapter = SimplecovResultAdapter.parse(File.open(coverage_path), opts)
       report = Undercover::Report.new(changeset_obj, opts, simplecov_adapter).build
       handle_report_validation(report, coverage_path, opts)
     rescue Changeset::GitError => e
@@ -52,10 +47,15 @@ module Undercover
     end
 
     def self.handle_missing_coverage_path(_opts = nil)
-      puts Rainbow('❌ ERROR: No coverage report found. Checked default paths:').red
-      puts Rainbow('  - ./coverage/coverage.json (SimpleCov)').red
-      puts Rainbow("  - ./coverage/lcov/#{Pathname.new(Dir.pwd).split.last}.lcov (LCOV)").red
-      puts Rainbow('Set a custom path with --lcov or --simplecov option').red
+      puts Rainbow('❌ ERROR: No coverage report found at the default path ./coverage/coverage.json').red
+      puts Rainbow('Set a custom path with the --simplecov option').red
+      1
+    end
+
+    def self.handle_lcov_given
+      puts Rainbow('❌ ERROR: LCOV reports are no longer supported, remove the --lcov option. ' \
+                   'Generate a JSON report with SimpleCov::Formatter::Undercover and pass it with --simplecov, ' \
+                   'see https://github.com/grodowski/undercover#migrating-from-lcov').red
       1
     end
 

@@ -114,7 +114,7 @@ describe Undercover::Changeset do
   end
 
   describe 'validate' do
-    let(:report_path) { 'spec/fixtures/sample.lcov' }
+    let(:report_path) { 'spec/fixtures/sample.json' }
 
     it 'returns :no_changes with empty files' do
       changeset = Undercover::Changeset.new('spec/fixtures/empty.git', 'master')

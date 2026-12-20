@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "ignored_files": []
+  },
+  "coverage": {
+    "single_line.rb": {
+      "lines": [
+        1
+      ]
+    }
+  }
+}

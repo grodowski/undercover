@@ -36,8 +36,7 @@ module Undercover
 
     FORMATS = %w[text json].freeze
 
-    attr_accessor :lcov,
-                  :simplecov_resultset,
+    attr_accessor :simplecov_resultset,
                   :path,
                   :git_dir,
                   :compare,
@@ -48,7 +47,8 @@ module Undercover
                   :glob_reject_filters,
                   :max_warnings_limit,
                   :formatter,
-                  :no_hint
+                  :no_hint,
+                  :lcov_given
 
     def initialize
       @run_mode = DIFF_TRIGGER_LINE
@@ -93,7 +93,6 @@ module Undercover
       end.parse(args)
 
       guess_resultset_path unless simplecov_resultset
-      guess_lcov_path unless lcov
       self
     end
 
@@ -130,14 +129,16 @@ module Undercover
       input.split(/,(?![^{]*})/).map(&:strip) # split on commas that are not inside braces
     end
 
+    # LCOV reports are no longer supported. The option is still recognised so that an
+    # existing .undercover config file fails with directions instead of an OptionParser error.
     def lcov_path_option(parser)
-      parser.on('-l', '--lcov path', 'LCOV report file path') do |path|
-        self.lcov = path
+      parser.on('-l', '--lcov path', 'Removed, LCOV reports are no longer supported') do
+        self.lcov_given = true
       end
     end
 
     def resultset_path_option(parser)
-      desc = 'SimpleCov::Formatter::Undercover output file path (alternative to LCOV that will become default)'
+      desc = 'SimpleCov::Formatter::Undercover output file path (default: coverage/coverage.json)'
       parser.on('-s', '--simplecov path', desc) do |path|
         self.simplecov_resultset = path
       end
@@ -194,12 +195,6 @@ module Undercover
     def guess_resultset_path
       try_path = File.join(Dir.pwd, 'coverage', 'coverage.json')
       self.simplecov_resultset = try_path if File.exist?(try_path)
-    end
-
-    def guess_lcov_path
-      cwd = Pathname.new(Dir.pwd)
-      try_path = File.join(cwd, 'coverage', 'lcov', "#{cwd.split.last}.lcov")
-      self.lcov = try_path if File.exist?(try_path)
     end
 
     def file_filters(parser)

@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Removed
+- **Breaking:** LCOV support. `Undercover::LcovParser` and `Undercover::LcovParseError` are gone, `coverage/lcov/*.lcov` is no longer picked up automatically and `--lcov` now fails with an error. Generate a JSON report with `SimpleCov::Formatter::Undercover` and pass it with `--simplecov`, or rely on the default `coverage/coverage.json` (see [Migrating from LCOV](README.md#migrating-from-lcov)). `Undercover::Options#lcov` and `Undercover::Report#lcov` were removed
 
 ## [0.10.0] - 2026-12-17
 ### Added

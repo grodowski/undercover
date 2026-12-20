@@ -13,14 +13,14 @@ describe Undercover::Formatter do
     end
   end
 
-  let(:lcov) do
-    Undercover::LcovParser.parse('spec/fixtures/fixtures.lcov')
+  let(:simplecov) do
+    simplecov_coverage_fixture('spec/fixtures/fixtures.json')
   end
   let(:results) { [result] }
 
   context 'with warnings from module.rb' do
     let(:ast) { all_nodes('spec/fixtures/module.rb') }
-    let(:coverage) { lcov }
+    let(:coverage) { simplecov }
     let(:node) { ast.find(&with_name('BaconModule')) }
     let(:result) { Undercover::Result.new(node, coverage, 'module.rb') }
 
@@ -38,7 +38,7 @@ describe Undercover::Formatter do
 
   context 'with warnings from class.rb' do
     let(:ast) { all_nodes('spec/fixtures/class.rb') }
-    let(:coverage) { lcov }
+    let(:coverage) { simplecov }
     let(:node) { ast.find(&with_name('BaconClass')) }
     let(:result) { Undercover::Result.new(node, coverage, 'class.rb') }
 

@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "ignored_files": []
+  },
+  "coverage": {
+    "empty_class_def.rb": {
+      "lines": [
+        null,
+        null,
+        1
+      ]
+    }
+  }
+}

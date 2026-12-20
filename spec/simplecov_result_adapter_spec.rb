@@ -50,7 +50,7 @@ describe Undercover::SimplecovResultAdapter do
 
   it 'includes total coverage data' do
     skip
-    # parser = described_class.parse('spec/fixtures/fixtures.lcov')
+    # parser = described_class.parse('spec/fixtures/fixtures.json')
 
     # expect(parser.total_coverage).to eq(0.875)
     # expect(parser.total_branch_coverage).to eq(0.833)

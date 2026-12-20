@@ -63,18 +63,13 @@ describe Undercover::Options do
       expect(options).not_to respond_to(:syntax_version)
     end
 
-    it 'guesses lcov path' do
-      project_name = Pathname.new(File.expand_path('.')).split.last
-      default_path = "coverage/lcov/#{project_name}.lcov"
+    it 'records --lcov, which is no longer supported, for the CLI to reject' do
       options.parse([])
-      expect(options.lcov).to be_nil
+      expect(options.lcov_given).to be_nil
 
-      FileUtils.mkdir_p('coverage/lcov')
-      File.write(default_path, nil)
-      options.parse([])
-      expect(options.lcov).to end_with(default_path)
-    ensure
-      FileUtils.rm(default_path)
+      options.parse(['-l', 'coverage/lcov/project.lcov'])
+      expect(options.lcov_given).to be(true)
+      expect(options).not_to respond_to(:lcov)
     end
 
     it 'sets simplecov_resultset from -s option' do
@@ -110,11 +105,11 @@ describe Undercover::Options do
     after { temp_file.unlink }
 
     it 'parses simple arguments without quotes' do
-      temp_file.write("-l sample.lcov\n-p /path/to/project")
+      temp_file.write("-s sample.json\n-p /path/to/project")
       temp_file.close
 
       args = options.send(:args_from_options_file, temp_file.path)
-      expect(args).to eq(['-l', 'sample.lcov', '-p', '/path/to/project'])
+      expect(args).to eq(['-s', 'sample.json', '-p', '/path/to/project'])
     end
 
     it 'parses arguments with single quotes' do
@@ -150,19 +145,19 @@ describe Undercover::Options do
     end
 
     it 'ignores empty lines and comments' do
-      temp_file.write("# This is a comment\n-l sample.lcov\n\n-p /path")
+      temp_file.write("# This is a comment\n-s sample.json\n\n-p /path")
       temp_file.close
 
       args = options.send(:args_from_options_file, temp_file.path)
-      expect(args).to eq(['-l', 'sample.lcov', '-p', '/path'])
+      expect(args).to eq(['-s', 'sample.json', '-p', '/path'])
     end
 
     it 'handles multiple arguments on one line' do
-      temp_file.write('-l sample.lcov -p /path -f "*.rb"')
+      temp_file.write('-s sample.json -p /path -f "*.rb"')
       temp_file.close
 
       args = options.send(:args_from_options_file, temp_file.path)
-      expect(args).to eq(['-l', 'sample.lcov', '-p', '/path', '-f', '*.rb'])
+      expect(args).to eq(['-s', 'sample.json', '-p', '/path', '-f', '*.rb'])
     end
 
     it 'ensures parsed values from quoted glob lists have quotes removed' do

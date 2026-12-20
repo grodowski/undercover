@@ -1,0 +1,99 @@
+{
+  "meta": {
+    "ignored_files": []
+  },
+  "coverage": {
+    "class.rb": {
+      "lines": [
+        null,
+        null,
+        1,
+        12,
+        4,
+        54,
+        null,
+        1,
+        0,
+        1,
+        null,
+        1,
+        44,
+        0,
+        7,
+        2,
+        1,
+        1
+      ]
+    },
+    "module.rb": {
+      "lines": [
+        null,
+        null,
+        1,
+        1,
+        1,
+        null,
+        null,
+        1,
+        0,
+        null,
+        null,
+        1,
+        1,
+        null,
+        null,
+        1,
+        1,
+        null,
+        null,
+        1,
+        1,
+        null,
+        null,
+        1,
+        1,
+        1,
+        null,
+        1,
+        1,
+        null,
+        null,
+        null,
+        1,
+        0
+      ],
+      "branches": [
+        {
+          "start_line": 17,
+          "end_line": 17,
+          "coverage": 1
+        },
+        {
+          "start_line": 17,
+          "end_line": 17,
+          "coverage": 0
+        },
+        {
+          "start_line": 21,
+          "end_line": 21,
+          "coverage": 1
+        },
+        {
+          "start_line": 21,
+          "end_line": 21,
+          "coverage": 1
+        },
+        {
+          "start_line": 25,
+          "end_line": 25,
+          "coverage": 1
+        },
+        {
+          "start_line": 27,
+          "end_line": 27,
+          "coverage": 1
+        }
+      ]
+    }
+  }
+}

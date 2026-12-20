@@ -115,12 +115,14 @@ Or in your `.undercover` config file:
 
 **Why opt-in?** View coverage requires `enable_coverage(:eval)`, which is not enabled by default in SimpleCov. Without it, view files would be flagged as having 0% coverage (false positives).
 
-## Upgrading from pre-0.7.0
+## Migrating from LCOV
 
-If you're upgrading from an older version of undercover that used LCOV, you can migrate to the new SimpleCov formatter:
+LCOV reports are no longer supported, and passing `--lcov` fails with an error. If your project
+still generates an LCOV report for undercover (`simplecov-lcov`), switch to the SimpleCov formatter
+that ships with the gem:
 
 1. Add `gem 'undercover'` to your test group
-2. Replace the LCOV formatter setup with the new SimpleCov formatter
+2. Replace the LCOV formatter setup with the undercover SimpleCov formatter
 
 ```ruby
 # Gemfile
@@ -134,9 +136,8 @@ require 'undercover/simplecov_formatter'
 SimpleCov.formatter = SimpleCov::Formatter::Undercover
 ```
 
-3. Update CLI usage: Use `--simplecov` flag instead of `--lcov`, or rely on auto-detection of `coverage/coverage.json`
-
-Note: LCOV support will be deprecated in a future release, but remains fully functional for existing projects.
+3. Replace `--lcov path` with `--simplecov path` in CLI calls and `.undercover` files, or drop it
+   and rely on auto-detection of `coverage/coverage.json`
 
 ## Monorepos
 
@@ -217,7 +218,6 @@ Options can be passed when running the command from the command line:
 ```sh
 Usage: undercover [options]
     -s, --simplecov path             SimpleCov JSON report file
-    -l, --lcov path                  LCOV report file path (to be deprecated)
     -g, --git-dir dir                Path to the git dir (or a worktree's `.git` file), found from the working directory by default
     -c, --compare ref                Generate coverage warnings for all changes after `ref`
         --commits-only               Only check committed changes after `--compare ref`, ignoring the index and working tree
@@ -292,7 +292,7 @@ A configuration file named `.undercover` can be created at the top level of a pr
 Example file:
 
 ```sh
--l path/to/different.lcov
+-s path/to/different.json
 -c origin/master
 ```
 

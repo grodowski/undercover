@@ -7,7 +7,7 @@ require 'tmpdir'
 describe Undercover::Report do
   let(:options) do
     Undercover::Options.new.tap do |opt|
-      opt.lcov = 'spec/fixtures/fixtures.lcov'
+      opt.simplecov_resultset = 'spec/fixtures/fixtures.json'
       opt.path = 'spec/fixtures'
       opt.git_dir = 'test.git'
     end
@@ -17,7 +17,7 @@ describe Undercover::Report do
     git_dir = File.join(options.path, options.git_dir)
     Undercover::Changeset.new(git_dir, options.compare)
   end
-  subject(:report) { described_class.new(changeset, options, lcov_from_options(options)) }
+  subject(:report) { described_class.new(changeset, options, simplecov_from_options(options)) }
 
   context 'with SimpleCov resultset' do
     let(:options_with_simplecov) do
@@ -26,16 +26,6 @@ describe Undercover::Report do
         opt.git_dir = 'test.git'
         opt.simplecov_resultset = 'spec/fixtures/nocov.json'
       end
-    end
-
-    it 'initializes with SimpleCov resultset adapter' do
-      simplecov_adapter = double('SimpleCov adapter', coverage: [], ignored_files: [], coverage_keys: [],
-                                                      simplecov_root: nil,
-                                                      coverage_root: '', :coverage_root= => nil)
-
-      expect(Undercover::LcovParser).not_to receive(:parse)
-
-      described_class.new(changeset, options_with_simplecov, simplecov_adapter)
     end
 
     context 'with ignored files' do
@@ -118,10 +108,10 @@ describe Undercover::Report do
     expect(top_level_results[0].last_line).to eq(4)
   end
 
-  it 'does not parse files outside of the lcov report' do
+  it 'does not parse files outside of the coverage report' do
     allow(Undercover::Node).to receive(:parse_file).and_call_original
     expect(Undercover::Node)
-      .not_to receive(:parse_file).with('spec/fixtures/no_lcov.rb')
+      .not_to receive(:parse_file).with('spec/fixtures/not_in_coverage.rb')
 
     report.build
   end
@@ -156,7 +146,7 @@ describe Undercover::Report do
 
     it 'deprecated build_warnings still works' do
       options.glob_allow_filters = ['*.rb']
-      options.lcov = 'spec/fixtures/test_two_patches.lcov'
+      options.simplecov_resultset = 'spec/fixtures/test_two_patches.json'
       report.build
       warnings = report.build_warnings.to_a
       expect(warnings.size).to eq(3)
@@ -168,7 +158,7 @@ describe Undercover::Report do
 
     it 'respects max_warnings_limit' do
       options.glob_reject_filters = ['Rakefile']
-      options.lcov = 'spec/fixtures/test_two_patches.lcov'
+      options.simplecov_resultset = 'spec/fixtures/test_two_patches.json'
       options.max_warnings_limit = 1
       report.build
       flagged = report.flagged_results
@@ -180,7 +170,7 @@ describe Undercover::Report do
     it 'stops processing when max_warnings_limit is reached' do
       # Use a changeset that would yield more than 1 flaggable result
       options.glob_allow_filters = ['*.rb']
-      options.lcov = 'spec/fixtures/test_two_patches.lcov'
+      options.simplecov_resultset = 'spec/fixtures/test_two_patches.json'
       options.max_warnings_limit = 1
 
       # Track how many times each_changed_line yields by counting calls
@@ -203,8 +193,8 @@ describe Undercover::Report do
       expect(call_count).to eq(2)
     end
 
-    it 'reports changed files that were not in the lcov report' do
-      options.lcov = 'spec/fixtures/test_empty.lcov'
+    it 'reports changed files that were not in the coverage report' do
+      options.simplecov_resultset = 'spec/fixtures/test_empty.json'
       report.build
       warnings = report.build_warnings.to_a
       expect(warnings.size).to eq(3)
@@ -221,21 +211,25 @@ describe Undercover::Report do
     end
   end
 
-  context 'with monorepo-like LCOV fixtures' do
+  context 'with monorepo-like fixtures and no SimpleCov.root in the report' do
     let(:options) do
       Undercover::Options.new.tap do |opt|
-        opt.lcov = 'spec/fixtures/monorepo/app/coverage/app.lcov'
+        opt.simplecov_resultset = 'spec/fixtures/monorepo/app/coverage/app.json'
         opt.git_dir = 'spec/fixtures/monorepo/monorepo.git'
         opt.glob_allow_filters = ['*.rb']
       end
     end
 
     let(:changeset) { Undercover::Changeset.new(options.git_dir, options.compare) }
-    subject(:report) { described_class.new(changeset, options, lcov_from_options(options)) }
+    subject(:report) do
+      result = JSON.parse(File.read(options.simplecov_resultset))
+      result['meta'].delete('simplecov_root')
+      described_class.new(changeset, options, Undercover::SimplecovResultAdapter.new(result))
+    end
 
     it 'matches coverage recorded in a subdirectory of the repository' do
-      # LCOV carries no SimpleCov.root, so undercover falls back to where it is invoked,
-      # which for a CLI user is the directory SimpleCov ran in
+      # Without SimpleCov.root undercover falls back to where it is invoked, which for a
+      # CLI user is the directory SimpleCov ran in
       allow(Dir).to receive(:pwd).and_return(File.expand_path('fixtures/monorepo/app', __dir__))
 
       report.build
@@ -388,13 +382,13 @@ describe Undercover::Report do
   end
 
   context 'when mapping changed lines to results' do
-    let(:lcov) { Undercover::LcovParser.parse('spec/fixtures/fixtures.lcov', nil) }
+    let(:coverage) { simplecov_coverage_fixture('spec/fixtures/fixtures.json') }
 
     def results_for_lines(*lines, file: 'class.rb')
       changeset = instance_double(Undercover::Changeset, filter_with: nil, repo_workdir: 'spec/fixtures',
                                                          file_paths: [file], head_path?: false)
       allow(changeset).to receive(:each_changed_line) { |&blk| lines.each { blk.call(file, _1) } }
-      described_class.new(changeset, options, lcov).build.results[file].map(&:name)
+      described_class.new(changeset, options, coverage).build.results[file].map(&:name)
     end
 
     it 'picks the innermost result covering the line' do
@@ -418,13 +412,13 @@ describe Undercover::Report do
         .and_yield('unparseable.rb', 1).and_yield('unparseable.rb', 2).and_yield('class.rb', 9)
       expect(Undercover::Node).to receive(:parse_file).twice.and_call_original
 
-      report = described_class.new(changeset, options, lcov)
+      report = described_class.new(changeset, options, coverage)
       expect { report.build }.to output(/\Aunparseable.rb: Ruby parsing failed \(.+ on line \d\)\n\z/).to_stderr
       expect(report.results.keys).to eq(['class.rb'])
     end
 
     it "reads each file's coverage once, however many results and changed lines it has" do
-      expect(lcov).to receive(:coverage).with('class.rb').once.and_call_original
+      expect(coverage).to receive(:coverage).with('class.rb').once.and_call_original
 
       expect(results_for_lines(*1..18)).to contain_exactly('BaconClass', 'bar', 'foo', 'BaconChildClass', 'foo_child')
     end
@@ -462,16 +456,16 @@ describe Undercover::Report do
     end
   end
 
-  context 'without SimpleCov resultset' do
+  context 'without ignored files in the report' do
     let(:options_without_simplecov) do
       Undercover::Options.new.tap do |opt|
-        opt.lcov = 'spec/fixtures/fixtures.lcov'
+        opt.simplecov_resultset = 'spec/fixtures/fixtures.json'
         opt.path = 'spec/fixtures'
         opt.git_dir = 'test.git'
       end
     end
     subject(:report) do
-      described_class.new(changeset, options_without_simplecov, lcov_from_options(options_without_simplecov))
+      described_class.new(changeset, options_without_simplecov, simplecov_from_options(options_without_simplecov))
     end
 
     it 'creates FilterSet with empty ignored files' do
@@ -612,10 +606,6 @@ describe Undercover::Report do
         expect(report.results.keys).not_to include('spec/fixtures/empty.html.erb')
       end
     end
-  end
-
-  def lcov_from_options(opts)
-    Undercover::LcovParser.parse(File.open(opts.lcov), opts)
   end
 
   def simplecov_from_options(opts)

@@ -5,10 +5,7 @@ require 'undercover'
 
 describe Undercover::Result do
   let(:ast) { all_nodes('spec/fixtures/class.rb') }
-  let(:lcov) do
-    Undercover::LcovParser.parse('spec/fixtures/fixtures.lcov', nil)
-  end
-  let(:coverage) { lcov }
+  let(:coverage) { simplecov_coverage_fixture('spec/fixtures/fixtures.json') }
 
   it 'computes class coverage as float' do
     node = ast.find(&with_name('BaconClass'))
@@ -49,10 +46,7 @@ describe Undercover::Result do
 
   context 'for an empty module def' do
     let(:ast) { all_nodes('spec/fixtures/empty_class_def.rb') }
-    let(:lcov) do
-      Undercover::LcovParser.parse('spec/fixtures/empty_class_def.lcov')
-    end
-    let(:coverage) { lcov }
+    let(:coverage) { simplecov_coverage_fixture('spec/fixtures/empty_class_def.json') }
 
     it 'is not NaN' do
       node = ast.find(&with_name('ApplicationJob'))
@@ -64,10 +58,7 @@ describe Undercover::Result do
 
   context 'for a branch without line coverage' do
     let(:ast) { all_nodes('spec/fixtures/module.rb') }
-    let(:lcov) do
-      Undercover::LcovParser.parse('spec/fixtures/fixtures.lcov')
-    end
-    let(:coverage) { lcov }
+    let(:coverage) { simplecov_coverage_fixture('spec/fixtures/fixtures.json') }
 
     it 'uncovered gives false' do
       node = ast.find(&with_name('foobar'))
@@ -79,10 +70,7 @@ describe Undercover::Result do
 
   context 'for oneline block uncovered' do
     let(:ast) { all_nodes('spec/fixtures/one_line_block.rb') }
-    let(:lcov) do
-      Undercover::LcovParser.parse('spec/fixtures/one_line_block.lcov')
-    end
-    let(:coverage) { lcov }
+    let(:coverage) { simplecov_coverage_fixture('spec/fixtures/one_line_block.json') }
 
     it 'uncovered gives true' do
       node = ast.last
@@ -94,10 +82,7 @@ describe Undercover::Result do
 
   context 'for single-line node covered' do
     let(:ast) { all_nodes('spec/fixtures/single_line.rb') }
-    let(:lcov) do
-      Undercover::LcovParser.parse('spec/fixtures/single_line.lcov')
-    end
-    let(:coverage) { lcov }
+    let(:coverage) { simplecov_coverage_fixture('spec/fixtures/single_line.json') }
 
     it 'uncovered gives false' do
       node = ast.last
@@ -115,18 +100,9 @@ describe Undercover::Result do
     let(:ast) do
       all_nodes('method_block_multi.rb', source_file)
     end
-    let(:lcov) do
-      file = Tempfile.new
-      file.write <<~LCOV
-        SF:./method_block_multi.rb
-        DA:1,1
-        DA:2,1
-        end_of_record
-      LCOV
-      file.flush
-      Undercover::LcovParser.parse(file).tap { file.close }
+    let(:coverage) do
+      Undercover::SimplecovResultAdapter.new({'coverage' => {'method_block_multi.rb' => {'lines' => [1, 1]}}})
     end
-    let(:coverage) { lcov }
 
     it "doesn't report false positive on block" do
       node = ast.last
@@ -146,20 +122,9 @@ describe Undercover::Result do
     let(:ast) do
       all_nodes('method_block_multi.rb', source_file)
     end
-    let(:lcov) do
-      file = Tempfile.new
-      file.write <<~LCOV
-        SF:./method_block_multi.rb
-        DA:1,1
-        DA:2,1
-        DA:3,1
-        DA:4,1
-        end_of_record
-      LCOV
-      file.flush
-      Undercover::LcovParser.parse(file).tap { file.close }
+    let(:coverage) do
+      Undercover::SimplecovResultAdapter.new({'coverage' => {'method_block_multi.rb' => {'lines' => [1, 1, 1, 1]}}})
     end
-    let(:coverage) { lcov }
 
     it "doesn't report false positive on block" do
       node = ast.last
@@ -177,18 +142,9 @@ describe Undercover::Result do
     let(:ast) do
       all_nodes('def_single_line.rb', source_file)
     end
-    let(:lcov) do
-      file = Tempfile.new
-      file.write <<~LCOV
-        SF:./def_single_line.rb
-        DA:1,1
-        DA:2,1
-        end_of_record
-      LCOV
-      file.flush
-      Undercover::LcovParser.parse(file).tap { file.close }
+    let(:coverage) do
+      Undercover::SimplecovResultAdapter.new({'coverage' => {'def_single_line.rb' => {'lines' => [1, 1]}}})
     end
-    let(:coverage) { lcov }
 
     it "doesn't report false positive on block" do
       nodes = ast
@@ -336,7 +292,6 @@ describe Undercover::Result do
 
   context 'with pretty print formatting' do
     let(:ast) { all_nodes('spec/fixtures/class.rb') }
-    let(:coverage) { lcov }
 
     it 'handles different line types in pretty_print' do
       node = ast.find(&with_name('BaconClass'))
@@ -423,32 +378,6 @@ describe Undercover::Result do
       end
 
       let(:coverage) { simplecov }
-
-      it '#pretty_print prints branch on n/a line' do
-        nodes = ast
-        test_method_result = described_class.new(nodes[1], coverage, 'safe_navigation_in_method_arg.rb')
-
-        pretty_output = test_method_result.pretty_print
-        stripped_output = pretty_output.gsub(/\e\[[0-9;]*m/, '') # remove colors for testing
-
-        expected_output = <<~OUTPUT
-           5: def process_input(input, something: nil) hits: n/a
-           6:   return unless input.nil? hits: 2 branches: 2/2
-           7:#{' '}
-           8:   log_exception( hits: 1
-           9:     999, hits: n/a
-          10:     something&.id hits: n/a branches: 1/2
-          11:   ) hits: n/a
-          12: end hits: n/a
-        OUTPUT
-        expect(stripped_output.strip).to eq(expected_output.strip)
-      end
-    end
-
-    context 'for an lcov file' do
-      let(:lcov) do
-        Undercover::LcovParser.parse('spec/fixtures/safe_navigation_in_method_arg.lcov')
-      end
 
       it '#pretty_print prints branch on n/a line' do
         nodes = ast
@@ -583,8 +512,8 @@ describe Undercover::Result do
       expect(described_class.new(nodes.find(&with_name('used')), adapter, 'one_line.rb').uncovered?(2)).to be(false)
     end
 
-    it 'keeps line coverage alone for an LCOV report' do
-      result = described_class.new(all_nodes('spec/fixtures/class.rb').find(&with_name('foo')), lcov, 'class.rb')
+    it 'keeps line coverage alone for a report without method coverage' do
+      result = described_class.new(all_nodes('spec/fixtures/class.rb').find(&with_name('foo')), coverage, 'class.rb')
 
       expect(result.uncovered?(9)).to be(true)
       expect(result.pretty_print).not_to include('calls:')

@@ -59,7 +59,7 @@ describe Undercover::CoverageRoot do
       expect(described_class.derive(git_root, '/ci/nowhere/at/all', keys)).to eq('')
     end
 
-    it 'returns NONE without a SimpleCov.root, as with LCOV reports' do
+    it 'returns NONE without a SimpleCov.root' do
       expect(described_class.derive(git_root, nil, keys)).to eq('')
       expect(described_class.derive(git_root, '', keys)).to eq('')
     end

@@ -50,7 +50,7 @@ module Undercover
     end
 
     # @param filepath[String]
-    # @return Array tuples (lines) and quadruples (branches) compatible with LcovParser
+    # @return Array tuples [line_no, hits] (lines) and quadruples [line_no, block_no, branch_no, hits] (branches)
     def coverage(filepath) # rubocop:disable Metrics/MethodLength
       source_file = find_file(filepath)
 
