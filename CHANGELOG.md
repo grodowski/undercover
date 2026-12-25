@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Fixed
-- Read git's diff line by line instead of loading the whole patch, which used far more memory on large changesets since 0.10.0
+- Read git's diff line by line instead of loading the whole patch, which used far more memory on large changesets since 0.10.0 ([#288](https://github.com/grodowski/undercover/pull/288))
 
 ## [0.10.0] - 2026-12-17
 ### Added
