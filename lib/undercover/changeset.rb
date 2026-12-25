@@ -111,7 +111,7 @@ module Undercover
       @full_diff ||= begin
         command = commits_only ? ['diff-tree', '-r', base_commit, 'HEAD'] : ['diff-index', base_commit || 'HEAD']
         command.insert(1, '-p', '-U0')
-        parse_diff(git!(*command, '--', *pathspec))
+        git_stream!(*command, '--', *pathspec) { |io| parse_diff(io) }
       end
     end
 
@@ -137,18 +137,15 @@ module Undercover
                       'fetch it first (e.g. `git fetch origin <branch>`)'
     end
 
-    def parse_diff(output) # rubocop:disable Metrics/MethodLength
+    # Reads the patch line by line, as holding a large one in memory takes many times its size
+    def parse_diff(io)
       changes = {}
-      lines = output.split("\n")
       current = nil
-      i = 0
-      while i < lines.length
-        line = lines[i]
-        i += 1
+      while (line = io.gets("\n", chomp: true))
         if line.start_with?(DIFF_HEADER)
           current = changes[diff_header_path(line)] = []
         elsif current && (hunk = HUNK_HEADER.match(line))
-          i = read_hunk(lines, i, hunk, current)
+          read_hunk(io, hunk, current)
         end
       end
       changes
@@ -156,13 +153,12 @@ module Undercover
 
     # Counts through a hunk body by its header, so that a removed line starting with
     # `--- ` or `diff ` cannot be taken for the next header.
-    # @return Integer index of the first line after the hunk
-    def read_hunk(lines, pos, hunk, added) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
+    def read_hunk(io, hunk, added) # rubocop:disable Metrics/MethodLength
       old_left = (hunk[:old_count] || 1).to_i
       new_left = (hunk[:new_count] || 1).to_i
       line_no = hunk[:new_start].to_i
-      while (old_left.positive? || new_left.positive?) && pos < lines.length
-        case lines[pos][0]
+      while (old_left.positive? || new_left.positive?) && (line = io.gets("\n"))
+        case line[0]
         when '+'
           added << line_no
           line_no += 1
@@ -175,9 +171,7 @@ module Undercover
           new_left -= 1
           old_left -= 1
         end
-        pos += 1
       end
-      pos
     end
 
     # Without renames both sides name the same path, `a/<path> b/<path>`, so the path is
@@ -205,14 +199,37 @@ module Undercover
       out, err, status = git(*args)
       return out if status.success?
 
+      raise_git_error(args, err)
+    end
+
+    # Yields git's binary stdout as it is written
+    # @return the block's result
+    def git_stream!(*args)
+      Open3.popen3('git', *@repo_args, *args) do |stdin, stdout, stderr, wait_thread|
+        stdin.close
+        stdout.binmode
+        err_reader = Thread.new { stderr.read } # drained alongside stdout, or git blocks on a full pipe
+        result = yield stdout
+        err = err_reader.value
+        wait_thread.value.success? ? result : raise_git_error(args, err)
+      end
+    rescue Errno::ENOENT
+      raise_git_missing
+    end
+
+    def raise_git_error(args, err)
       raise GitError, "`git #{args.join(' ')}` failed: #{err.force_encoding(Encoding::UTF_8).strip}"
+    end
+
+    def raise_git_missing
+      raise GitError, 'undercover requires the `git` executable on PATH'
     end
 
     # @return [Array(String, String, Process::Status)] binary stdout and stderr, status
     def git(*)
       Open3.capture3('git', *@repo_args, *, binmode: true)
     rescue Errno::ENOENT
-      raise GitError, 'undercover requires the `git` executable on PATH'
+      raise_git_missing
     end
   end
 end

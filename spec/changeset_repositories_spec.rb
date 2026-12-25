@@ -107,10 +107,13 @@ describe Undercover::Changeset do
     end
 
     it 'raises a GitError when git is not on PATH' do
-      allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT)
-      changeset = described_class.new(File.join(repo, '.git'))
+      changesets = [nil, 'main'].map { |base| described_class.new(File.join(repo, '.git'), base) }
 
-      expect { changeset.file_paths }.to raise_error(described_class::GitError, /`git` executable on PATH/)
+      with_env('PATH' => @tmp) do
+        changesets.each do |changeset|
+          expect { changeset.file_paths }.to raise_error(described_class::GitError, /`git` executable on PATH/)
+        end
+      end
     end
   end
 
@@ -268,6 +271,28 @@ describe Undercover::Changeset do
         'headers.rb' => [2, 3], "say \"hi\"\t.rb" => [2], 'two words.rb' => [2], 'zół\\w.rb' => [1, 2]
       )
       expect(changeset.file_paths.map(&:encoding).uniq).to eq([Encoding::UTF_8])
+    end
+
+    it 'raises a GitError when git fails partway through the diff' do
+      git(repo, 'checkout', '-qb', 'feature')
+      write(File.join(repo, 'README.md'), "changed\n")
+      git(repo, 'commit', '-qam', 'readme')
+      blob, = Open3.capture2('git', '-C', repo, 'rev-parse', 'main:README.md')
+      FileUtils.rm_f(File.join(repo, '.git/objects', blob[0, 2], blob.chomp[2..]))
+      changeset = described_class.new(File.join(repo, '.git'), 'main', commits_only: true)
+
+      expect { changeset.file_paths }.to raise_error(described_class::GitError, /diff-tree .* failed: .+/)
+    end
+
+    it 'never holds the whole patch in memory' do
+      write(File.join(repo, 'README.md'), "changed\n")
+      allow(Open3).to receive(:capture3).and_wrap_original do |original, *args, **opts|
+        raise 'the patch was buffered' if args.include?('-p')
+
+        original.call(*args, **opts)
+      end
+
+      expect(described_class.new(File.join(repo, '.git')).file_paths).to eq(['README.md'])
     end
 
     it 'leaves the index alone and skips files whose stat changed but whose content did not' do

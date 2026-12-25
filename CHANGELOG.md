@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- Read git's diff line by line instead of loading the whole patch, which used far more memory on large changesets since 0.10.0 ([#288](https://github.com/grodowski/undercover/pull/288))
 
 ## [0.10.0] - 2026-12-17
 ### Added
