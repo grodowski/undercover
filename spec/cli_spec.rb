@@ -488,7 +488,7 @@ describe Undercover::CLI do
 
     expect(Undercover::SimplecovResultAdapter)
       .to receive(:parse).with(json_file, instance_of(Undercover::Options))
-      .and_return(double(coverage: [], ignored_files: [], coverage_keys: [], simplecov_root: nil,
+      .and_return(double(coverage: [], ignored_files: [], cover_filters: [], coverage_keys: [], simplecov_root: nil,
                          coverage_root: Undercover::CoverageRoot::NONE, :coverage_root= => nil, :erb_coverage? => true))
 
     subject.run(['-l', 'test.lcov', '-s', 'test.json'])
@@ -519,6 +519,7 @@ describe Undercover::CLI do
                                coverage_root: Undercover::CoverageRoot::NONE,
                                :coverage_root= => nil, :erb_coverage? => true,
                                coverage: [],
+                               cover_filters: [],
                                ignored_files: [{'string' => 'app/lib/temp/'},
                                                {'file' => 'db/migrate/migration.rb'}])
     allow(Undercover::SimplecovResultAdapter).to receive(:parse).and_return(simplecov_adapter)
@@ -531,6 +532,7 @@ describe Undercover::CLI do
       ['*.rb', '*.rake', '*.ru', 'Rakefile'],
       ['test/*', 'spec/*', 'db/*', 'config/*', '*_test.rb', '*_spec.rb', 'vendor/*'],
       [{'string' => 'app/lib/temp/'}, {'file' => 'db/migrate/migration.rb'}],
+      cover_filters: [],
       coverage_root: Undercover::CoverageRoot::NONE
     ).once.and_call_original
 
@@ -641,14 +643,14 @@ describe Undercover::CLI do
   let(:mock_simplecov_result_adapter) do
     instance_double(
       Undercover::SimplecovResultAdapter,
-      coverage: [], ignored_files: [], coverage_keys: [], simplecov_root: nil,
+      coverage: [], ignored_files: [], cover_filters: [], coverage_keys: [], simplecov_root: nil,
       coverage_root: Undercover::CoverageRoot::NONE, :coverage_root= => nil, :erb_coverage? => true
     )
   end
   let(:mock_lcov_parser) do
     instance_double(
       Undercover::LcovParser,
-      coverage: [], ignored_files: [], coverage_keys: [], simplecov_root: nil,
+      coverage: [], ignored_files: [], cover_filters: [], coverage_keys: [], simplecov_root: nil,
       coverage_root: Undercover::CoverageRoot::NONE, :coverage_root= => nil, :erb_coverage? => true
     )
   end

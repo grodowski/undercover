@@ -147,7 +147,7 @@ module Undercover
 
     def build_filter_set(opts)
       FilterSet.new(opts.glob_allow_filters, opts.glob_reject_filters, coverage_adapter.ignored_files || [],
-                    coverage_root: coverage_root)
+                    cover_filters: coverage_adapter.cover_filters, coverage_root: coverage_root)
     end
 
     # LCOV reports carry no SimpleCov.root, so fall back to where undercover runs, which
