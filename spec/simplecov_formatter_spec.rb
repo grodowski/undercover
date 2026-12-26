@@ -357,6 +357,48 @@ RSpec.describe 'ignored_files through the real SimpleCov filtering path' do
   end
 end
 
+RSpec.describe 'cover_filters through the real SimpleCov filtering path' do
+  let(:kept_file) { File.expand_path('lib/undercover.rb', SimpleCov.root) }
+  let(:dropped_file) { File.expand_path('lib/undercover/options.rb', SimpleCov.root) }
+
+  around do |example|
+    original_cover_filters = SimpleCov.cover_filters.dup
+    SimpleCov.filter_definitions = nil
+    SimpleCov.cover_filters.clear
+    example.run
+  ensure
+    SimpleCov.cover_filters.replace(original_cover_filters)
+  end
+
+  def build_meta
+    result = SimpleCov::Result.new({kept_file => {'lines' => [1, 1]}, dropped_file => {'lines' => [1, 1]}})
+    Undercover::ResultHashFormatterWithRoot.new(result).format[:meta]
+  end
+
+  it 'serializes globs and regexes, nested ones included, without listing dropped files' do
+    SimpleCov.cover 'lib/*.rb', [/^app\//i, 'script/*.rb']
+
+    meta = build_meta
+
+    expect(meta[:cover_filters]).to eq([{glob: 'lib/*.rb'}, {regex: '(?i-mx:^app\/)'}, {glob: 'script/*.rb'}])
+    expect(meta[:ignored_files]).not_to include({file: 'lib/undercover/options.rb'})
+  end
+
+  it 'records dropped files instead when a block cannot be serialized' do
+    SimpleCov.cover('app/**/*.rb') { |src| src.filename == kept_file }
+
+    meta = build_meta
+
+    expect(meta).not_to have_key(:cover_filters)
+    expect(meta[:ignored_files]).to include({file: 'lib/undercover/options.rb'})
+    expect(meta[:ignored_files]).not_to include({file: 'lib/undercover.rb'})
+  end
+
+  it 'writes no cover_filters when cover is not used' do
+    expect(build_meta).not_to have_key(:cover_filters)
+  end
+end
+
 RSpec.describe 'Undercover::UndercoverSimplecovFormatter' do
   let(:result) do
     SimpleCov::Result.from_hash(

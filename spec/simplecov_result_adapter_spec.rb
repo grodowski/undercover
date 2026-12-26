@@ -311,6 +311,17 @@ describe Undercover::SimplecovResultAdapter do
     end
   end
 
+  describe '#cover_filters' do
+    it 'returns cover rules from meta section' do
+      result = {'meta' => {'cover_filters' => [{'glob' => 'app/**/*.rb'}]}, 'coverage' => {}}
+      expect(described_class.new(result, nil).cover_filters).to eq([{'glob' => 'app/**/*.rb'}])
+    end
+
+    it 'returns empty array for reports written without them' do
+      expect(described_class.new({'coverage' => {}}, nil).cover_filters).to eq([])
+    end
+  end
+
   describe '#method_coverage' do
     it 'returns call counts keyed by the line range and name of each method' do
       adapter = simplecov_coverage_fixture('spec/fixtures/method_coverage.json')

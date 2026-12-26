@@ -151,5 +151,47 @@ describe Undercover::FilterSet do
         expect(filter_set.include?('/app/models/user.rb')).to be true
       end
     end
+
+    context 'with SimpleCov cover rules' do
+      let(:cover_filters) { [{'glob' => 'app/**/*.rb'}, {'regex' => '^lib/'}] }
+
+      subject(:filter_set) do
+        described_class.new(allow_filters, reject_filters, simplecov_filters, cover_filters: cover_filters)
+      end
+
+      it 'returns true for files matching any of the rules' do
+        expect(filter_set.include?('app/models/user.rb')).to be true
+        expect(filter_set.include?('lib/foo.rb')).to be true
+      end
+
+      it 'returns false for files matching none of the rules' do
+        expect(filter_set.include?('script/foo.rb')).to be false
+        expect(filter_set.include?('engines/app/foo.rb')).to be false
+      end
+
+      it 'still applies the other filters' do
+        expect(filter_set.include?('app/lib/filtered_file.rb')).to be false
+        expect(filter_set.include?('app/models/user_spec.rb')).to be false
+      end
+
+      it 'does not let * cross directories, like SimpleCov' do
+        filter_set = described_class.new(['*.rb'], [], [], cover_filters: [{'glob' => 'app/*.rb'}])
+
+        expect(filter_set.include?('app/user.rb')).to be true
+        expect(filter_set.include?('app/models/user.rb')).to be false
+      end
+
+      it 'matches relative to the coverage root' do
+        filter_set = described_class.new(['*.rb'], [], [], cover_filters: cover_filters, coverage_root: 'apps/dash')
+
+        expect(filter_set.include?('apps/dash/app/models/user.rb')).to be true
+        expect(filter_set.include?('apps/dash/script/foo.rb')).to be false
+      end
+
+      it 'does not blame the globs for files outside the rules' do
+        expect(filter_set.rejected_by_globs?('script/foo.css')).to be false
+        expect(filter_set.rejected_by_globs?('app/models/user_spec.rb')).to be true
+      end
+    end
   end
 end
