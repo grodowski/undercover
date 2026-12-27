@@ -208,6 +208,7 @@ module Undercover
       Open3.popen3('git', *@repo_args, *args) do |stdin, stdout, stderr, wait_thread|
         stdin.close
         stdout.binmode
+        stderr.binmode
         err_reader = Thread.new { stderr.read } # drained alongside stdout, or git blocks on a full pipe
         result = yield stdout
         err = err_reader.value
