@@ -207,8 +207,7 @@ module Undercover
     def git_stream!(*args)
       Open3.popen3('git', *@repo_args, *args) do |stdin, stdout, stderr, wait_thread|
         stdin.close
-        stdout.binmode
-        stderr.binmode
+        [stdout, stderr].each(&:binmode)
         err_reader = Thread.new { stderr.read } # drained alongside stdout, or git blocks on a full pipe
         result = yield stdout
         err = err_reader.value
@@ -219,7 +218,7 @@ module Undercover
     end
 
     def raise_git_error(args, err)
-      raise GitError, "`git #{args.join(' ')}` failed: #{err.force_encoding(Encoding::UTF_8).strip}"
+      raise GitError, "`git #{args.join(' ')}` failed: #{err.force_encoding(Encoding::UTF_8).scrub.strip}"
     end
 
     def raise_git_missing
