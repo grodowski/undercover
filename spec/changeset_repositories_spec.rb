@@ -107,10 +107,13 @@ describe Undercover::Changeset do
     end
 
     it 'raises a GitError when git is not on PATH' do
-      allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT)
-      changeset = described_class.new(File.join(repo, '.git'))
+      changesets = [nil, 'main'].map { |base| described_class.new(File.join(repo, '.git'), base) }
 
-      expect { changeset.file_paths }.to raise_error(described_class::GitError, /`git` executable on PATH/)
+      with_env('PATH' => @tmp) do
+        changesets.each do |changeset|
+          expect { changeset.file_paths }.to raise_error(described_class::GitError, /`git` executable on PATH/)
+        end
+      end
     end
   end
 
@@ -270,6 +273,46 @@ describe Undercover::Changeset do
       expect(changeset.file_paths.map(&:encoding).uniq).to eq([Encoding::UTF_8])
     end
 
+    it 'raises a GitError when git fails partway through the diff' do
+      git(repo, 'checkout', '-qb', 'feature')
+      write(File.join(repo, 'README.md'), "changed\n")
+      git(repo, 'commit', '-qam', 'readme')
+      blob, = Open3.capture2('git', '-C', repo, 'rev-parse', 'main:README.md')
+      FileUtils.rm_f(File.join(repo, '.git/objects', blob[0, 2], blob.chomp[2..]))
+      changeset = described_class.new(File.join(repo, '.git'), 'main', commits_only: true)
+
+      expect { changeset.file_paths }.to raise_error(described_class::GitError, /diff-tree .* failed: .+/)
+    end
+
+    it 'raises a GitError when git reports invalid UTF-8' do
+      with_failing_diff('caf\351') do
+        changeset = described_class.new(File.join(repo, '.git'))
+
+        expect { changeset.file_paths }.to raise_error(described_class::GitError, /failed: caf\uFFFD\z/)
+      end
+    end
+
+    it 'raises a GitError when stderr cannot be transcoded to the default internal encoding' do
+      with_failing_diff('caf\303\251') do
+        with_encodings(Encoding::US_ASCII, Encoding::UTF_8) do
+          changeset = described_class.new(File.join(repo, '.git'))
+
+          expect { changeset.file_paths }.to raise_error(described_class::GitError, /failed: café\z/)
+        end
+      end
+    end
+
+    it 'never holds the whole patch in memory' do
+      write(File.join(repo, 'README.md'), "changed\n")
+      allow(Open3).to receive(:capture3).and_wrap_original do |original, *args, **opts|
+        raise 'the patch was buffered' if args.include?('-p')
+
+        original.call(*args, **opts)
+      end
+
+      expect(described_class.new(File.join(repo, '.git')).file_paths).to eq(['README.md'])
+    end
+
     it 'leaves the index alone and skips files whose stat changed but whose content did not' do
       index = File.join(repo, '.git/index')
       FileUtils.touch(File.join(repo, 'README.md'), mtime: Time.now + 60)
@@ -329,6 +372,32 @@ describe Undercover::Changeset do
       committed = described_class.new(File.join(repo, '.git'), 'main', dash_filter, commits_only: true)
       expect(committed.file_paths).to eq(['apps/dash/main.rb'])
     end
+  end
+
+  # Puts a git on PATH that fails the diff with the given printf-escaped stderr
+  def with_failing_diff(message, &)
+    real_git = ENV.fetch('PATH').split(File::PATH_SEPARATOR)
+                  .map { |dir| File.join(dir, 'git') }.find { |path| File.executable?(path) }
+    shim = File.join(@tmp, 'bin/git')
+    write(shim, <<~SH)
+      #!/bin/sh
+      case " $* " in *" -p "*) printf '#{message}' >&2; exit 1;; esac
+      exec '#{real_git}' "$@"
+    SH
+    FileUtils.chmod(0o755, shim)
+    with_env('PATH' => [File.dirname(shim), ENV.fetch('PATH')].join(File::PATH_SEPARATOR), &)
+  end
+
+  def with_encodings(external, internal)
+    original = [Encoding.default_external, Encoding.default_internal]
+    verbose = $VERBOSE
+    $VERBOSE = nil
+    Encoding.default_external = external
+    Encoding.default_internal = internal
+    yield
+  ensure
+    Encoding.default_external, Encoding.default_internal = original
+    $VERBOSE = verbose
   end
 
   def with_env(vars)
