@@ -84,6 +84,11 @@ module Undercover
       []
     end
 
+    def cover_filters
+      # supported by SimplecovResultAdapter only
+      []
+    end
+
     private
 
     # rubocop:disable-next Metrics/MethodLength, Metrics/CyclomaticComplexity, Style/SpecialGlobalVars, Metrics/AbcSize

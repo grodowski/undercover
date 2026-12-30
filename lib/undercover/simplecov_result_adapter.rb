@@ -106,6 +106,10 @@ module Undercover
       @ignored_files ||= simplecov_result.dig('meta', 'ignored_files') || []
     end
 
+    def cover_filters
+      @cover_filters ||= simplecov_result.dig('meta', 'cover_filters') || []
+    end
+
     private
 
     def keep_only_files!

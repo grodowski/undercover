@@ -29,7 +29,8 @@ describe Undercover::Report do
     end
 
     it 'initializes with SimpleCov resultset adapter' do
-      simplecov_adapter = double('SimpleCov adapter', coverage: [], ignored_files: [], coverage_keys: [],
+      simplecov_adapter = double('SimpleCov adapter', coverage: [], ignored_files: [], cover_filters: [],
+                                                      coverage_keys: [],
                                                       simplecov_root: nil,
                                                       coverage_root: '', :coverage_root= => nil)
 

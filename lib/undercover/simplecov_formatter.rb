@@ -41,7 +41,29 @@ module SimpleCov # rubocop:disable Style/OneClassPerFile
       end
     end
 
+    # @return Array rules passed to SimpleCov.cover, nil when one of them (a block or
+    #   custom filter) can't be serialized and the rest would be too narrow an allow-list
+    def cover_filter_definitions
+      definitions = extract_cover_filter_definitions(cover_filters)
+      return if definitions.include?(nil)
+      # Only empty arrays were given, which SimpleCov never matches
+      return [{regex: Regexp.union.to_s}] if definitions.empty? && cover_filters.any?
+
+      definitions
+    end
+
     private
+
+    def extract_cover_filter_definitions(filter_list)
+      filter_list.flat_map do |filter|
+        # Subclasses can override matches?, so only the exact classes are serialized
+        if filter.instance_of?(SimpleCov::GlobFilter) then {glob: filter.filter_argument}
+        elsif filter.instance_of?(SimpleCov::RegexFilter) then {regex: filter.filter_argument.to_s}
+        elsif filter.instance_of?(SimpleCov::ArrayFilter) then extract_cover_filter_definitions(filter.filter_argument)
+        else [nil]
+        end
+      end
+    end
 
     def extract_filter_definitions
       filter_array = []
@@ -70,10 +92,16 @@ module SimpleCov # rubocop:disable Style/OneClassPerFile
   end
 end
 
-# SimpleCov applies filters inside the private SimpleCov::Result#apply_filters!,
-# so hook that method to populate filter_definitions as files are dropped.
+# SimpleCov applies filters inside the private SimpleCov::Result#apply_filters! and
+# #apply_cover_filters!, so hook them to populate filter_definitions as files are dropped.
 module Undercover # rubocop:disable Style/OneClassPerFile
   module SimplecovResultFilterTracking
+    def apply_cover_filters!(_cover_filters)
+      files_before = @files.to_a
+      super
+      SimpleCov.track_filtered_out(files_before, @files) unless SimpleCov.cover_filter_definitions
+    end
+
     def apply_filters!(_filters)
       files_before = @files.to_a
       super
@@ -90,6 +118,7 @@ module Undercover # rubocop:disable Style/OneClassPerFile
       format_files
       add_undercover_meta_fields
       add_ignored_files
+      add_cover_filters
       formatted_result
     end
 
@@ -103,6 +132,11 @@ module Undercover # rubocop:disable Style/OneClassPerFile
 
     def add_ignored_files
       formatted_result[:meta][:ignored_files] = SimpleCov.filter_definitions || []
+    end
+
+    def add_cover_filters
+      cover_filters = SimpleCov.cover_filter_definitions || []
+      formatted_result[:meta][:cover_filters] = cover_filters if cover_filters.any?
     end
 
     # format_files uses relative path as keys, as opposed to the superclass method
