@@ -394,6 +394,38 @@ RSpec.describe 'cover_filters through the real SimpleCov filtering path' do
     expect(meta[:ignored_files]).not_to include({file: 'lib/undercover.rb'})
   end
 
+  [SimpleCov::GlobFilter, SimpleCov::RegexFilter, SimpleCov::ArrayFilter].each do |filter_class|
+    it "records dropped files instead for a subclass of #{filter_class}" do
+      subclass = Class.new(filter_class) { def matches?(src) = src.project_filename.end_with?('undercover.rb') }
+      argument = {SimpleCov::GlobFilter => 'lib/**/*.rb', SimpleCov::RegexFilter => /lib/}.fetch(filter_class, [/lib/])
+      SimpleCov.cover subclass.new(argument)
+
+      meta = build_meta
+
+      expect(meta).not_to have_key(:cover_filters)
+      expect(meta[:ignored_files]).to include({file: 'lib/undercover/options.rb'})
+      expect(meta[:ignored_files]).not_to include({file: 'lib/undercover.rb'})
+    end
+  end
+
+  [[], [[], []]].each do |argument|
+    it "writes a rule that matches nothing for #{argument}" do
+      SimpleCov.cover argument
+
+      cover_filters = JSON.parse(build_meta.to_json)['cover_filters']
+      filter_set = Undercover::FilterSet.new(['**/*.rb'], [], [], cover_filters:)
+
+      expect(cover_filters).to eq([{'regex' => '(?-mix:(?!))'}])
+      expect(filter_set.include?('lib/undercover.rb')).to be false
+    end
+  end
+
+  it 'leaves empty arrays out when other rules are given' do
+    SimpleCov.cover [], ['lib/*.rb', []]
+
+    expect(build_meta[:cover_filters]).to eq([{glob: 'lib/*.rb'}])
+  end
+
   it 'writes no cover_filters when cover is not used' do
     expect(build_meta).not_to have_key(:cover_filters)
   end

@@ -45,17 +45,21 @@ module SimpleCov # rubocop:disable Style/OneClassPerFile
     #   custom filter) can't be serialized and the rest would be too narrow an allow-list
     def cover_filter_definitions
       definitions = extract_cover_filter_definitions(cover_filters)
-      definitions unless definitions.include?(nil)
+      return if definitions.include?(nil)
+      # Only empty arrays were given, which SimpleCov never matches
+      return [{regex: Regexp.union.to_s}] if definitions.empty? && cover_filters.any?
+
+      definitions
     end
 
     private
 
     def extract_cover_filter_definitions(filter_list)
       filter_list.flat_map do |filter|
-        case filter
-        when SimpleCov::GlobFilter then {glob: filter.filter_argument}
-        when SimpleCov::RegexFilter then {regex: filter.filter_argument.to_s}
-        when SimpleCov::ArrayFilter then extract_cover_filter_definitions(filter.filter_argument)
+        # Subclasses can override matches?, so only the exact classes are serialized
+        if filter.instance_of?(SimpleCov::GlobFilter) then {glob: filter.filter_argument}
+        elsif filter.instance_of?(SimpleCov::RegexFilter) then {regex: filter.filter_argument.to_s}
+        elsif filter.instance_of?(SimpleCov::ArrayFilter) then extract_cover_filter_definitions(filter.filter_argument)
         else [nil]
         end
       end
